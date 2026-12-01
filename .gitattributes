@@ -1,0 +1,31 @@
+# Normaliza quebras de linha em arquivos de texto
+* text=auto
+
+# Arquivos da Unity (YAML): a Unity grava do jeito dela, o Git não mexe nas quebras de linha.
+*.asset      -text diff
+*.mat        -text diff
+*.anim       -text diff
+*.controller -text diff
+*.meta       -text diff
+
+# Cenas e prefabs: não tentar "juntar" duas versões automaticamente.
+# Se dois mexerem na mesma cena, o conflito é resolvido escolhendo uma versão inteira.
+*.unity      -text diff merge=binary
+*.prefab     -text diff merge=binary
+
+# Código
+*.cs   text diff=csharp
+
+# Binários (nunca mexer nos bytes)
+*.png  binary
+*.jpg  binary
+*.psd  binary
+*.aseprite binary
+*.fbx  binary
+*.obj  binary
+*.blend binary
+*.wav  binary
+*.mp3  binary
+*.ogg  binary
+*.ttf  binary
+*.otf  binary

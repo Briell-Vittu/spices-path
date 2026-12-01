@@ -1,0 +1,56 @@
+# ---------------------------------------------------------------
+# Spices Path - .gitignore para Unity
+# Regra geral: só sobem Assets/, Packages/ e ProjectSettings/.
+# O resto a Unity recria sozinha ao abrir o projeto.
+# ---------------------------------------------------------------
+
+# Pastas geradas pela Unity (pesadas, recriadas automaticamente)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Builds (o executável vai para o itch.io, não para o repositório)
+/[Bb]uild/
+/[Bb]uilds/
+
+# Arquivos de IDE (Visual Studio / Rider / VS Code) - gerados pela Unity
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Crash reports e arquivos temporários
+sysinfo.txt
+crashlytics-build.properties
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Backups em zip na raiz do projeto
+/*.zip
+
+# Sistema operacional
+.DS_Store
+Thumbs.db

@@ -65,15 +65,28 @@ namespace VascoRunner
             nextRowZ = ship.transform.position.z + safeStartDistance;
         }
 
+        /// <summary>
+        /// Desligado = não cria fileiras novas (luta com o boss). As pedras que já existem
+        /// continuam e são recicladas normalmente.
+        /// </summary>
+        public bool SpawningEnabled { get; set; } = true;
+
         private void Update()
         {
             float shipZ = ship.transform.position.z;
 
             // Cria fileiras até preencher o trecho à frente do navio.
-            while (nextRowZ < shipZ + spawnAhead)
+            if (SpawningEnabled)
             {
-                SpawnRow(nextRowZ);
-                nextRowZ += Random.Range(rowGap.x, rowGap.y);
+                while (nextRowZ < shipZ + spawnAhead)
+                {
+                    SpawnRow(nextRowZ);
+                    nextRowZ += Random.Range(rowGap.x, rowGap.y);
+                }
+            }
+            else
+            {
+                nextRowZ = Mathf.Max(nextRowZ, shipZ + spawnAhead); // sem "fila" acumulada se religar
             }
 
             // Recicla as que ficaram para trás (de trás para frente, para remover da lista com segurança).
@@ -118,6 +131,13 @@ namespace VascoRunner
                 Obstacle rock = active[i];
                 if (IsInRange(rock, lane, minZ, maxZ) && !IsOnScreen(rock.transform.position)) ReleaseAt(i);
             }
+        }
+
+        /// <summary>Remove TODAS as pedras fora da tela, em todas as pistas (início da luta com o boss).</summary>
+        public void ClearAllHiddenRocks()
+        {
+            for (int lane = 0; lane < ship.LaneCount; lane++)
+                ClearHiddenRocks(lane, float.MinValue, float.MaxValue);
         }
 
         /// <summary>Impede que nasçam pedras nesta pista até o Z informado.</summary>

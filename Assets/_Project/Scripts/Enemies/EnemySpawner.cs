@@ -28,6 +28,10 @@ namespace VascoRunner
         [SerializeField] private Vector2 spawnInterval = new Vector2(7f, 11f);
         [Tooltip("Máximo de inimigos vivos ao mesmo tempo.")]
         [SerializeField, Min(1)] private int maxAlive = 1;
+        [Tooltip("Inimigos por onda. Cada um vem numa pista diferente e numa distância diferente.")]
+        [SerializeField, Min(1)] private int enemiesPerWave = 1;
+        [Tooltip("Distância extra (mínimo e máximo) entre um inimigo da onda e o próximo, em Z.")]
+        [SerializeField] private Vector2 waveSpacing = new Vector2(6f, 9f);
         [Tooltip("Se nenhuma pista estiver livre, tenta de novo depois deste tempo (segundos).")]
         [SerializeField, Min(0.05f)] private float retryDelay = 0.25f;
 
@@ -55,12 +59,19 @@ namespace VascoRunner
             timer = firstSpawnDelay;
         }
 
+        /// <summary>
+        /// Desligado = não cria inimigos sozinho (luta com o boss).
+        /// SpawnExtra continua funcionando: é como o boss chama reforços.
+        /// </summary>
+        public bool AutoSpawn { get; set; } = true;
+
         private void Update()
         {
             if (playerHealth != null && playerHealth.IsDead) return;
 
             // Inimigos destruídos viram "null" na lista: limpamos antes de contar.
             alive.RemoveAll(enemy => enemy == null);
+            if (!AutoSpawn) return;
 
             timer -= Time.deltaTime;
             if (timer > 0f || alive.Count >= maxAlive) return;
@@ -68,21 +79,65 @@ namespace VascoRunner
             timer = TrySpawn() ? Random.Range(spawnInterval.x, spawnInterval.y) : retryDelay;
         }
 
-        /// <summary>Ajusta o ritmo (chamado pelo DifficultyDirector). Vale a partir do próximo inimigo.</summary>
-        public void SetPacing(Vector2 intervalSeconds, int maxAliveEnemies)
+        /// <summary>Ajusta o ritmo (chamado pelo DifficultyDirector). Vale a partir da próxima onda.</summary>
+        public void SetPacing(Vector2 intervalSeconds, int maxAliveEnemies, int perWave)
         {
             spawnInterval = new Vector2(Mathf.Max(0.5f, intervalSeconds.x), Mathf.Max(intervalSeconds.x, intervalSeconds.y));
             maxAlive = Mathf.Max(1, maxAliveEnemies);
+            enemiesPerWave = Mathf.Clamp(perWave, 1, Mathf.Max(1, ship.LaneCount - 1)); // sempre sobra uma pista
         }
 
+        /// <summary>
+        /// Cria até "count" inimigos agora, em pistas diferentes de "avoidLane"
+        /// (a pista do boss). Respeita as mesmas regras de caminho livre. Retorna quantos criou.
+        /// </summary>
+        public int SpawnExtra(int count, int avoidLane)
+        {
+            alive.RemoveAll(enemy => enemy == null);
+
+            float ahead = spawnAhead;
+            int spawned = 0;
+            for (int n = 0; n < count; n++)
+            {
+                if (!TrySpawnOne(ahead, avoidLane)) break;
+                spawned++;
+                ahead += Random.Range(waveSpacing.x, waveSpacing.y); // reforços também escalonados
+            }
+            return spawned;
+        }
+
+        /// <summary>
+        /// Uma ONDA: até "enemiesPerWave" inimigos, cada um numa pista diferente e um pouco mais
+        /// longe que o anterior. Escalonados assim, desviar de um costuma colocar você ao lado
+        /// de outro (bordada): é preciso afundar pelo menos um.
+        /// Retorna true se criou pelo menos um.
+        /// </summary>
         private bool TrySpawn()
         {
-            float spawnZ = ship.transform.position.z + spawnAhead;
-            float pathMinZ = spawnZ - PathLength();
+            int count = Mathf.Min(enemiesPerWave, maxAlive - alive.Count);
+            float ahead = spawnAhead;
+            int spawned = 0;
 
-            // Testa as pistas em ordem aleatória e fica com a primeira de caminho livre.
+            for (int n = 0; n < count; n++)
+            {
+                if (!TrySpawnOne(ahead, avoidLane: -1)) break; // sem pista livre: a onda fica menor
+                spawned++;
+                ahead += Random.Range(waveSpacing.x, waveSpacing.y);
+            }
+            return spawned > 0; // nenhuma pista livre agora: tenta de novo daqui a pouco
+        }
+
+        // Testa as pistas em ordem aleatória e cria o inimigo na primeira de caminho livre.
+        private bool TrySpawnOne(float ahead, int avoidLane)
+        {
+            float spawnZ = ship.transform.position.z + ahead;
+            float pathMinZ = spawnZ - PathLength(ahead);
+
             laneBag.Clear();
-            for (int i = 0; i < ship.LaneCount; i++) laneBag.Add(i);
+            for (int i = 0; i < ship.LaneCount; i++)
+            {
+                if (i != avoidLane) laneBag.Add(i);
+            }
 
             while (laneBag.Count > 0)
             {
@@ -96,7 +151,7 @@ namespace VascoRunner
                 Spawn(lane, spawnZ, pathMinZ);
                 return true;
             }
-            return false; // nenhuma pista livre agora: tenta de novo daqui a pouco
+            return false;
         }
 
         private void Spawn(int lane, float spawnZ, float pathMinZ)
@@ -119,17 +174,18 @@ namespace VascoRunner
         /// Ele precisa "fechar" a distância spawnAhead + despawnBehind em relação ao Vasco,
         /// à velocidade relativa (dele + do Vasco). Nesse tempo, anda approachSpeed * tempo.
         /// </summary>
-        private float PathLength()
+        private float PathLength(float ahead)
         {
             float approach = enemyPrefab.ApproachSpeed;
             float closingSpeed = approach + ship.ForwardSpeed;
-            if (closingSpeed <= 0.01f) return spawnAhead + enemyPrefab.DespawnBehind;
+            if (closingSpeed <= 0.01f) return ahead + enemyPrefab.DespawnBehind;
 
-            float travelTime = (spawnAhead + enemyPrefab.DespawnBehind) / closingSpeed;
+            float travelTime = (ahead + enemyPrefab.DespawnBehind) / closingSpeed;
             return approach * travelTime;
         }
 
-        private bool IsLaneTakenByEnemy(int lane)
+        /// <summary>Já existe um inimigo vivo nesta pista?</summary>
+        public bool IsLaneTakenByEnemy(int lane)
         {
             foreach (EnemyShip enemy in alive)
             {

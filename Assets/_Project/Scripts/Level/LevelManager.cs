@@ -7,28 +7,41 @@ using UnityEngine.SceneManagement;
 namespace VascoRunner
 {
     /// <summary>
-    /// "Juiz" da fase: mede o progresso (quanto o Vasco já navegou), decide vitória
-    /// (chegou na bandeira) ou derrota (perdeu todas as vidas), pausa o jogo
-    /// e cuida das saídas (reiniciar, menu principal, fechar o jogo).
+    /// "Juiz" da fase: lê a LevelDefinition (fase 1, fase 2...), mede o progresso,
+    /// decide vitória ou derrota, pausa o jogo e cuida das saídas.
     ///
-    /// Fluxo do fim de fase:
-    ///   1) Desliga os componentes de jogo (movimento, tiro, spawners).
-    ///   2) Dispara onLevelWon / onLevelLost NA HORA (bom para som e efeitos).
-    ///   3) Depois de endScreenDelay, congela o tempo e pede a tela final (onShowEndScreen).
+    /// Fluxo da fase:
+    ///   1) Navega até a bandeira (Progress 0 → 1).
+    ///   2) Fase SEM boss: chegou na bandeira = vitória.
+    ///      Fase COM boss: os spawns param, o boss aparece; vitória = afundar o boss.
+    ///   3) Fim: desliga os componentes de jogo, dispara onLevelWon/onLevelLost na hora
+    ///      e, depois de endScreenDelay, congela o tempo e pede a tela final.
     ///
-    /// Pausa (Esc, P ou Start do controle): congela o tempo e desliga os mesmos componentes,
-    /// para que nenhum botão de jogo funcione por trás do menu.
+    /// Entre fases (botão AVANÇAR): as vidas atuais + o bônus da próxima fase vão
+    /// para o GameSession, e a MESMA cena é recarregada com a próxima LevelDefinition.
     /// </summary>
+    [DefaultExecutionOrder(-100)] // configura as vidas antes do HUD e dos outros scripts lerem
     public class LevelManager : MonoBehaviour
     {
-        private enum State { Playing, Won, Lost }
+        private enum State { Playing, Boss, Won, Lost }
+
+        private static readonly int WorldTintId = Shader.PropertyToID("_VR_WorldTint");
 
         [Header("Referências")]
         [SerializeField] private ShipController ship;
         [SerializeField] private PlayerHealth health;
+        [SerializeField] private ObstacleSpawner obstacles;
+        [SerializeField] private EnemySpawner enemies;
+        [Tooltip("Câmera (o fundo recebe a cor do céu da fase).")]
+        [SerializeField] private Camera cam;
+        [Tooltip("Luz do sol (recebe a cor do sol da fase).")]
+        [SerializeField] private Light sun;
 
         [Header("Fase")]
-        [Tooltip("Duração da fase em segundos. A distância até a bandeira = velocidade do navio × duração.")]
+        [Tooltip("Fase usada ao dar Play direto nesta cena, sem vir do menu (normalmente Level_1).")]
+        [SerializeField] private LevelDefinition defaultLevel;
+
+        [Tooltip("Duração usada só se não houver LevelDefinition.")]
         [SerializeField, Min(5f)] private float levelDuration = 120f;
 
         [Tooltip("Componentes desligados na pausa e no fim da fase (movimento, tiro, spawners).")]
@@ -37,6 +50,19 @@ namespace VascoRunner
         [Tooltip("Segundos entre o fim da fase e a tela de vitória/derrota.")]
         [SerializeField, Min(0f)] private float endScreenDelay = 1f;
 
+        [Header("Boss")]
+        [SerializeField] private BossShip bossPrefab;
+        [Tooltip("Quão à frente do Vasco o boss nasce (fora da tela; ele chega navegando).")]
+        [SerializeField] private float bossSpawnAhead = 42f;
+        [Tooltip("Segundos extras antes da tela de vitória, para ver o boss afundar.")]
+        [SerializeField, Min(0f)] private float bossSinkDelay = 1.5f;
+        [Tooltip("Câmera que se afasta na luta com o boss (para ele caber inteiro na tela).")]
+        [SerializeField] private CameraFollow cameraFollow;
+        [Tooltip("Quanto a câmera se afasta na luta com o boss.")]
+        [SerializeField] private float bossCameraExtraDistance = 6f;
+        [Tooltip("Quanto a câmera mira mais à frente na luta com o boss.")]
+        [SerializeField] private float bossCameraExtraLookAhead = 3f;
+
         [Header("Eventos")]
         public UnityEvent onLevelWon;
         public UnityEvent onLevelLost;
@@ -44,11 +70,21 @@ namespace VascoRunner
         public UnityEvent<bool> onShowEndScreen;
         [Tooltip("Pausou (true) ou voltou ao jogo (false).")]
         public UnityEvent<bool> onPauseChanged;
+        [Tooltip("O boss apareceu. Bom para trocar a música.")]
+        public UnityEvent onBossStarted;
+
+        /// <summary>Fase atual (pode ser null se a cena não tiver nenhuma configurada).</summary>
+        public LevelDefinition Level { get; private set; }
+
+        /// <summary>Boss da luta atual (null fora da luta ou depois de afundar).</summary>
+        public BossShip Boss { get; private set; }
 
         /// <summary>Progresso da fase, de 0 (início) a 1 (bandeira).</summary>
         public float Progress { get; private set; }
-        public bool IsPlaying => state == State.Playing;
+        public bool IsPlaying => state == State.Playing || state == State.Boss;
+        public bool IsBossFight => state == State.Boss;
         public bool IsPaused { get; private set; }
+        public bool IsFinalLevel => Level == null || Level.nextLevel == null;
 
         /// <summary>Progresso (0 a 1) que corresponde a uma posição Z do mundo.</summary>
         public float ProgressAt(float z)
@@ -66,6 +102,15 @@ namespace VascoRunner
 
         private void Awake()
         {
+            // Qual fase? A que o menu/fase anterior pediu, ou a padrão da cena.
+            Level = GameSession.CurrentLevel != null ? GameSession.CurrentLevel : defaultLevel;
+            if (Level != null)
+            {
+                levelDuration = Level.duration;
+                int startLives = GameSession.LevelStartLives > 0 ? GameSession.LevelStartLives : Level.startLives;
+                health.Configure(Level.maxLives, startLives);
+            }
+
             pause = new InputAction("Pause", InputActionType.Button);
             pause.AddBinding("<Keyboard>/escape");
             pause.AddBinding("<Keyboard>/p");
@@ -95,6 +140,8 @@ namespace VascoRunner
         {
             restart?.Dispose();
             pause?.Dispose();
+            // A cor do mundo é global: volta ao normal para não "vazar" para o editor ou outra cena.
+            Shader.SetGlobalColor(WorldTintId, Color.white);
         }
 
         private void Start()
@@ -102,22 +149,79 @@ namespace VascoRunner
             Time.timeScale = 1f; // garante tempo normal ao (re)começar
             startZ = ship.transform.position.z;
             levelLength = Mathf.Max(1f, ship.ForwardSpeed * levelDuration);
+            ApplyAtmosphere();
         }
 
         private void Update()
         {
-            if (state == State.Playing)
+            if (IsPlaying)
             {
                 if (pause.WasPressedThisFrame()) TogglePause();
-                if (IsPaused) return;
+                if (IsPaused || state != State.Playing) return;
 
                 Progress = Mathf.Clamp01((ship.transform.position.z - startZ) / levelLength);
-                if (Progress >= 1f) EndLevel(won: true);
+                if (Progress >= 1f)
+                {
+                    if (Level != null && Level.hasBoss && bossPrefab != null) StartBossFight();
+                    else EndLevel(won: true);
+                }
             }
             else if (canRestart && restart.WasPressedThisFrame())
             {
                 Restart();
             }
+        }
+
+        // ------------------------------------------------------------ Clima
+
+        private void ApplyAtmosphere()
+        {
+            if (Level == null) return;
+
+            RenderSettings.fogColor = Level.fogColor;
+            if (cam != null) cam.backgroundColor = Level.fogColor;
+
+            // Os shaders do oceano e dos sprites multiplicam por esta cor global.
+            Color tint = Level.worldTint;
+            tint.a = 1f; // alfa 1 = "tint ligado" (sem ninguém definir, os shaders usam branco)
+            Shader.SetGlobalColor(WorldTintId, tint);
+
+            if (sun != null)
+            {
+                sun.color = Level.sunColor;
+                sun.intensity = Level.sunIntensity;
+            }
+        }
+
+        // ------------------------------------------------------------ Boss
+
+        private void StartBossFight()
+        {
+            state = State.Boss;
+
+            // Para de criar pedras e piratas. As pedras ainda escondidas somem;
+            // as visíveis continuam e passam normalmente.
+            if (obstacles != null)
+            {
+                obstacles.SpawningEnabled = false;
+                obstacles.ClearAllHiddenRocks();
+            }
+            if (enemies != null) enemies.AutoSpawn = false;
+
+            int lane = Random.Range(0, ship.LaneCount);
+            Vector3 position = new Vector3(ship.GetLaneX(lane), 0f, ship.transform.position.z + bossSpawnAhead);
+            Boss = Instantiate(bossPrefab, position, Quaternion.identity);
+            Boss.Init(ship, enemies, lane, bossSpawnAhead);
+            Boss.onSunk.AddListener(OnBossSunk);
+
+            // A câmera se afasta enquanto o boss chega: ele e o Vasco cabem inteiros na tela.
+            if (cameraFollow != null) cameraFollow.SetExtraFraming(bossCameraExtraDistance, bossCameraExtraLookAhead);
+            onBossStarted?.Invoke();
+        }
+
+        private void OnBossSunk()
+        {
+            if (state == State.Boss) EndLevel(won: true, extraDelay: bossSinkDelay);
         }
 
         // ------------------------------------------------------------ Pausa
@@ -130,7 +234,7 @@ namespace VascoRunner
 
         public void Pause()
         {
-            if (state != State.Playing || IsPaused) return;
+            if (!IsPlaying || IsPaused) return;
 
             IsPaused = true;
             Time.timeScale = 0f;
@@ -150,6 +254,7 @@ namespace VascoRunner
 
         // ------------------------------------------------------------ Saídas (usadas pelos botões)
 
+        /// <summary>Recomeça a fase ATUAL, com as mesmas vidas com que ela começou.</summary>
         public void Restart()
         {
             Time.timeScale = 1f;
@@ -157,9 +262,30 @@ namespace VascoRunner
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
+        /// <summary>
+        /// Botão AVANÇAR: vai para a próxima fase levando as vidas atuais + o bônus dela.
+        /// Na última fase, volta ao menu.
+        /// </summary>
+        public void AdvanceToNextLevel()
+        {
+            if (IsFinalLevel)
+            {
+                GoToMainMenu();
+                return;
+            }
+
+            LevelDefinition next = Level.nextLevel;
+            GameSession.LevelStartLives = Mathf.Min(health.CurrentLives + next.extraLivesOnEnter, next.maxLives);
+            GameSession.CurrentLevel = next;
+
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
         public void GoToMainMenu()
         {
             Time.timeScale = 1f;
+            GameSession.ResetRun(); // a próxima partida começa da fase 1
             if (Application.CanStreamedLevelBeLoaded(GameSession.MenuScene))
             {
                 SceneManager.LoadScene(GameSession.MenuScene);
@@ -183,10 +309,10 @@ namespace VascoRunner
 
         private void OnPlayerDied()
         {
-            if (state == State.Playing) EndLevel(won: false);
+            if (IsPlaying) EndLevel(won: false);
         }
 
-        private void EndLevel(bool won)
+        private void EndLevel(bool won, float extraDelay = 0f)
         {
             state = won ? State.Won : State.Lost;
 
@@ -198,13 +324,13 @@ namespace VascoRunner
             if (won) onLevelWon?.Invoke();
             else onLevelLost?.Invoke();
 
-            StartCoroutine(ShowEndScreenAfterDelay(won));
+            StartCoroutine(ShowEndScreenAfterDelay(won, endScreenDelay + extraDelay));
         }
 
-        private IEnumerator ShowEndScreenAfterDelay(bool won)
+        private IEnumerator ShowEndScreenAfterDelay(bool won, float delay)
         {
             // "Realtime": conta o tempo real, mesmo se alguém mexer no Time.timeScale.
-            yield return new WaitForSecondsRealtime(endScreenDelay);
+            yield return new WaitForSecondsRealtime(delay);
 
             Time.timeScale = 0f; // congela o jogo atrás da tela final
             canRestart = true;

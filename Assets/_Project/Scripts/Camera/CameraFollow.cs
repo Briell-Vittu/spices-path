@@ -18,11 +18,26 @@ namespace VascoRunner
 
         private static CameraFollow main; // a câmera do jogo (para o Shake estático)
 
+        [Tooltip("Segundos para a câmera ir até o novo enquadramento (ex.: afastar na luta com o boss).")]
+        [SerializeField, Min(0.1f)] private float framingTime = 1.5f;
+
         private Vector3 offset;
         private float fixedX;
         private float shakeStrength;
         private float shakeDuration;
         private float shakeTimeLeft;
+        private Vector3 extraOffset;        // enquadramento extra atual (vai suave até o alvo)
+        private Vector3 extraOffsetTarget;
+        private Vector3 extraVelocity;
+
+        /// <summary>
+        /// Muda o enquadramento: afasta a câmera "extraDistance" para trás (na direção em que ela olha)
+        /// e mira "extraLookAhead" mais à frente. A transição é suave. (0, 0) = enquadramento original.
+        /// </summary>
+        public void SetExtraFraming(float extraDistance, float extraLookAhead)
+        {
+            extraOffsetTarget = -transform.forward * extraDistance + Vector3.forward * extraLookAhead;
+        }
 
         /// <summary>Treme a câmera. Se já estiver tremendo mais forte, mantém o mais forte.</summary>
         public static void Shake(float strength, float duration)
@@ -59,8 +74,11 @@ namespace VascoRunner
         // final do navio neste frame, sem tremedeira (jitter).
         private void LateUpdate()
         {
+            extraOffset = Vector3.SmoothDamp(extraOffset, extraOffsetTarget, ref extraVelocity, framingTime);
+
             Vector3 p = target.position + offset;
             if (!followX) p.x = fixedX; // X guardado no Start: o tremor não "acumula"
+            p += extraOffset;
 
             if (shakeTimeLeft > 0f)
             {

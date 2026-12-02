@@ -5,43 +5,29 @@ using UnityEngine.SceneManagement;
 namespace VascoRunner
 {
     /// <summary>
-    /// Menu inicial em duas telas:
-    ///   1) Principal: JOGAR e SAIR (arte do grupo).
-    ///   2) Dificuldade: Fácil / Normal / Difícil e Voltar.
-    /// Cada botão de dificuldade chama PlayEasy / PlayNormal / PlayHard (ligação no On Click
-    /// do botão), que usam os perfis arrastados nos campos abaixo.
-    /// (O On Click da Unity não aceitou ligar direto Play(perfil), por isso as 3 funções simples.)
+    /// Menu inicial: JOGAR e SAIR (arte do grupo).
+    /// Não existe mais escolha de dificuldade: ela segue as fases
+    /// (fase 1: Fácil → Normal; fase 2: Normal → Difícil), definidas nas LevelDefinition.
     /// </summary>
     public class MainMenuUI : MonoBehaviour
     {
-        [Header("Dificuldades (arquivos em Assets/_Project/Data)")]
-        [SerializeField] private DifficultyProfile easy;
-        [SerializeField] private DifficultyProfile normal;
-        [SerializeField] private DifficultyProfile hard;
+        [Tooltip("Botão já selecionado ao abrir o menu (para jogar só com teclado ou controle).")]
+        [SerializeField] private GameObject firstSelected;
 
-        [SerializeField] private GameObject mainPanel;
-        [SerializeField] private GameObject difficultyPanel;
-
-        [Tooltip("Botões já selecionados ao abrir cada tela (para jogar só com teclado ou controle).")]
-        [SerializeField] private GameObject mainFirstSelected;
-        [SerializeField] private GameObject difficultyFirstSelected;
+        [Header("Teste (só no editor)")]
+        [Tooltip("F2 no menu abre direto esta fase. Não existe na build.")]
+        [SerializeField] private LevelDefinition debugLevel;
 
         private void Start()
         {
             Time.timeScale = 1f; // caso tenha voltado de uma pausa ou da tela final
-            ShowMain();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(firstSelected);
         }
 
-        public void ShowMain() => Show(mainPanel, mainFirstSelected);
-        public void ShowDifficulty() => Show(difficultyPanel, difficultyFirstSelected);
-
-        public void PlayEasy() => Play(easy);
-        public void PlayNormal() => Play(normal);
-        public void PlayHard() => Play(hard);
-
-        public void Play(DifficultyProfile difficulty)
+        /// <summary>Botão JOGAR: partida nova, da fase 1.</summary>
+        public void Play()
         {
-            GameSession.SelectedDifficulty = difficulty;
+            GameSession.ResetRun();
             SceneManager.LoadScene(GameSession.GameScene);
         }
 
@@ -53,11 +39,17 @@ namespace VascoRunner
 #endif
         }
 
-        private void Show(GameObject panel, GameObject firstSelected)
+#if UNITY_EDITOR
+        // Atalho de teste: F2 pula direto para a fase de teste (normalmente a fase 2).
+        private void Update()
         {
-            mainPanel.SetActive(panel == mainPanel);
-            difficultyPanel.SetActive(panel == difficultyPanel);
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(firstSelected);
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (debugLevel == null || keyboard == null || !keyboard.f2Key.wasPressedThisFrame) return;
+
+            GameSession.ResetRun();
+            GameSession.CurrentLevel = debugLevel;
+            SceneManager.LoadScene(GameSession.GameScene);
         }
+#endif
     }
 }

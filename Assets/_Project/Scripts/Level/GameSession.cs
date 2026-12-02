@@ -3,9 +3,10 @@ using UnityEngine;
 namespace VascoRunner
 {
     /// <summary>
-    /// Informações que precisam "sobreviver" à troca de cena (menu → jogo).
+    /// Informações que precisam "sobreviver" à troca de cena (menu → fase 1 → fase 2).
+    /// (A dificuldade não é mais escolhida no menu: ela segue as fases, ver LevelDefinition.)
     /// Campos static não são apagados quando uma cena é descarregada,
-    /// então o menu guarda aqui a dificuldade escolhida e a cena do jogo lê.
+    /// então quem troca de cena guarda aqui e a próxima cena lê.
     /// </summary>
     public static class GameSession
     {
@@ -13,15 +14,25 @@ namespace VascoRunner
         public const string MenuScene = "MainMenu";
         public const string GameScene = "Greybox_Lanes";
 
-        /// <summary>Dificuldade escolhida no menu. Null = usar a que está no DifficultyDirector da cena.</summary>
-        public static DifficultyProfile SelectedDifficulty { get; set; }
+        /// <summary>Fase a jogar. Null = a fase padrão da cena (LevelManager.defaultLevel, a fase 1).</summary>
+        public static LevelDefinition CurrentLevel { get; set; }
+
+        /// <summary>
+        /// Vidas ao começar a fase atual (trazidas da fase anterior + bônus).
+        /// -1 = começar com as vidas padrão da fase. "Tentar de novo" reusa este valor.
+        /// </summary>
+        public static int LevelStartLives { get; set; } = -1;
+
+        /// <summary>Começa uma partida nova (da fase 1, vidas padrão). Chamado pelo menu.</summary>
+        public static void ResetRun()
+        {
+            CurrentLevel = null;
+            LevelStartLives = -1;
+        }
 
         // O projeto entra no Play SEM recarregar o domínio (configuração da Unity 6),
         // então statics sobreviveriam de um Play para o outro. Isto zera ao iniciar cada Play.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics()
-        {
-            SelectedDifficulty = null;
-        }
+        private static void ResetStatics() => ResetRun();
     }
 }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace VascoRunner
 {
@@ -18,6 +19,8 @@ namespace VascoRunner
         [SerializeField] private GameObject winGroup;
         [Tooltip("Botão selecionado ao abrir a tela de vitória.")]
         [SerializeField] private GameObject winFirstSelected;
+        [Tooltip("Opcional: texto com a frase de vitória da fase (LevelDefinition.winMessage).")]
+        [SerializeField] private Text winMessage;
 
         [Header("Derrota")]
         [SerializeField] private GameObject loseGroup;
@@ -33,6 +36,7 @@ namespace VascoRunner
         {
             winGroup.SetActive(won);
             loseGroup.SetActive(!won);
+            if (winMessage != null) winMessage.text = level.Level != null ? level.Level.winMessage : "";
             panel.SetActive(true);
 
             GameObject first = won ? winFirstSelected : loseFirstSelected;

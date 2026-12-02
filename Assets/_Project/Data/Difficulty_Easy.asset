@@ -40,7 +40,9 @@ MonoBehaviour:
   rockRowGapEnd: {x: 3.5, y: 5}
   maxRocksPerRowStart: 1
   maxRocksPerRowEnd: 2
-  enemyIntervalStart: {x: 12, y: 15}
-  enemyIntervalEnd: {x: 9, y: 12}
+  enemyIntervalStart: {x: 9, y: 11}
+  enemyIntervalEnd: {x: 7, y: 9}
   maxEnemiesStart: 1
-  maxEnemiesEnd: 1
+  maxEnemiesEnd: 2
+  enemiesPerWaveStart: 1
+  enemiesPerWaveEnd: 2

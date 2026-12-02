@@ -46,10 +46,22 @@ namespace VascoRunner
         private float invulnerableTimer;
         private float blinkTimer;
         private bool isVisible = true;
+        private bool configured;
+
+        /// <summary>
+        /// Define máximo e vidas iniciais (chamado pelo LevelManager conforme a fase).
+        /// Ex.: fase 2 = máximo 5, começando com as vidas trazidas da fase 1 + 2.
+        /// </summary>
+        public void Configure(int newMaxLives, int startingLives)
+        {
+            maxLives = Mathf.Max(1, newMaxLives);
+            CurrentLives = Mathf.Clamp(startingLives, 1, maxLives);
+            configured = true;
+        }
 
         private void Awake()
         {
-            CurrentLives = maxLives;
+            if (!configured) CurrentLives = maxLives;
             Transform visualRoot = model != null ? model : transform;
             renderers = visualRoot.GetComponentsInChildren<Renderer>();
         }

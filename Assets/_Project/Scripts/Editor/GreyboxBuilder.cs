@@ -39,7 +39,9 @@ namespace VascoRunner.EditorTools
         private const float CamFieldOfView = 40f; // só perspectiva: menor = menos distorção nas bordas
         private const float CamOrthoSize = 8f;    // só ortográfica
         private const float CamDistance = 16f;   // menor = câmera mais perto (objetos maiores). Era 22.
-        private const float CamLookAhead = 4.5f; // mira à frente do navio: ele fica no canto inferior esquerdo. Era 6.
+        private const float CamLookAhead = 3f;   // mira à frente do navio: maior = navio mais para BAIXO na tela. Era 4.5
+                                                 // (a popa saía da tela na última pista).
+        private const float CamFocusX = 1.5f;    // desloca a mira para as pistas da direita, que ficam mais embaixo na tela.
 
         // Neblina: esconde as pedras e inimigos nascendo no horizonte (a perspectiva enxerga longe).
         // A cor também é o fundo da câmera, para o horizonte "sumir" na neblina.
@@ -67,6 +69,22 @@ namespace VascoRunner.EditorTools
         private static readonly Vector2 EnemyPivot = new Vector2(0.62f, 0.23f);  // quilha em ~0.09, amurada em ~0.37
         private static readonly Vector2 RockPivot = new Vector2(0.5f, 0.15f);
 
+        // Boss (fase 2). Enquanto a equipe de arte não entrega Art/World/Boss_Galleon.png,
+        // o boss usa a arte do pirata, maior e mais escura.
+        private const string BossArtFile = "Boss_Galleon.png";
+        private static readonly Vector2 BossPivot = new Vector2(0.55f, 0.22f); // revisar quando a arte chegar
+        private const float BossPlaceholderScale = 1.9f;
+        private static readonly Color BossPlaceholderColor = new Color(0.62f, 0.5f, 0.55f);
+        private const float BossHoldDistance = 12f; // quão à frente do Vasco ele luta (era 14: saía da tela)
+        // Altura máxima do boss no mundo: se a arte final vier grande, ela é reduzida até caber
+        // na tela (com a câmera afastada da luta). O provisório tem ~2.7.
+        private const float BossMaxHeight = 3f;
+
+        // Clima do pôr do sol (fase 2). Ajustes finos: no arquivo Data/Level_2 (seção Clima).
+        private static readonly Color SunsetSky = new Color(0.95f, 0.56f, 0.42f);
+        private static readonly Color SunsetTint = new Color(1f, 0.8f, 0.7f);
+        private static readonly Color SunsetSun = new Color(1f, 0.62f, 0.4f);
+
         [MenuItem("Vasco/Construir Greybox")]
         public static void Build()
         {
@@ -84,7 +102,7 @@ namespace VascoRunner.EditorTools
             Material oceanMat = CreateOceanTilesMaterial()
                                 ?? GetOrCreateMaterial("M_Ocean", new Color(0.13f, 0.45f, 0.75f));
             Material shipMat = GetOrCreateMaterial("M_Ship", new Color(0.55f, 0.27f, 0.12f));
-            Material laneMat = GetOrCreateMaterial("M_Lane", Color.white);
+            Material laneMat = GetOrCreateLaneLineMaterial(); // transparente: pisca e depois fica em 10%
             Material rockMat = GetOrCreateMaterial("M_Rock", new Color(0.4f, 0.4f, 0.42f));
             Material enemyMat = GetOrCreateMaterial("M_Enemy", new Color(0.25f, 0.25f, 0.3f));
             Material warningMat = GetOrCreateMaterial("M_Warning", new Color(1f, 0.1f, 0.1f));
@@ -101,12 +119,23 @@ namespace VascoRunner.EditorTools
 
             // Uma linha em cada borda de pista: com 4 pistas são 5 linhas (2 bordas + 3 divisórias).
             float halfWidth = LaneCount * LaneWidth * 0.5f;
+            var laneLines = new Renderer[LaneCount + 1];
             for (int i = 0; i <= LaneCount; i++)
             {
                 float x = -halfWidth + i * LaneWidth;
-                CreatePrimitive(PrimitiveType.Cube, $"LaneLine_{i}", environment,
-                    new Vector3(x, 0.02f, 225f), new Vector3(0.1f, 0.02f, 550f), laneMat);
+                laneLines[i] = CreatePrimitive(PrimitiveType.Cube, $"LaneLine_{i}", environment,
+                    new Vector3(x, 0.02f, 225f), new Vector3(0.1f, 0.02f, 550f), laneMat).GetComponent<Renderer>();
+                laneLines[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+
+            // Piscam 3 s com opacidade total no começo da fase e depois ficam em 10%.
+            var flasher = environment.gameObject.AddComponent<LaneLinesFlasher>();
+            var flasherSo = new SerializedObject(flasher);
+            SerializedProperty lineList = flasherSo.FindProperty("lines");
+            lineList.arraySize = laneLines.Length;
+            for (int i = 0; i < laneLines.Length; i++)
+                lineList.GetArrayElementAtIndex(i).objectReferenceValue = laneLines[i];
+            flasherSo.ApplyModifiedPropertiesWithoutUndo();
 
             // --- Navio: Vasco (lógica) > Model (visual) > Hull + Bow ---
             var vasco = new GameObject("Vasco");
@@ -194,6 +223,19 @@ namespace VascoRunner.EditorTools
             SetReference(enemySpawner, "enemyPrefab", enemyPrefab);
             SetReference(enemySpawner, "obstacles", spawner);
 
+            // --- Boss da fase 2 (o LevelManager cria na hora certa) + as duas fases ---
+            BossShip bossPrefab = CreateBossPrefab(enemyMat, warningMat, CreateBossCannonballPrefab(warningMat));
+            EnsureBossLayout(bossPrefab);
+            EnsureBossHitFeedback(bossPrefab, flashWhiteMat);
+            Sprite bossArt = LoadWorldArt(BossArtFile);
+            if (bossArt != null)
+                EnsurePrefabSprite(bossPrefab, BossArtFile, BossPivot, alignToLane: true,
+                    Mathf.Max(WorldPixelsPerUnit, bossArt.rect.height / BossMaxHeight));
+            else
+                EnsurePrefabSprite(bossPrefab, EnemyArtFile, EnemyPivot, alignToLane: true,
+                    WorldPixelsPerUnit / BossPlaceholderScale, "M_Sprite_Boss_Placeholder", BossPlaceholderColor);
+            LevelDefinition[] levels = EnsureLevelDefinitions(); // [0] fase 1, [1] fase 2
+
             // --- Câmera ---
             // Posiciona a câmera "CamDistance" unidades atrás do ponto que ela deve olhar
             // (o centro das pistas, um pouco à frente do navio).
@@ -213,7 +255,7 @@ namespace VascoRunner.EditorTools
             RenderSettings.fogEndDistance = FogEnd;
 
             Quaternion camRotation = Quaternion.Euler(CamPitch, CamYaw, 0f);
-            Vector3 focus = new Vector3(0f, 0f, CamLookAhead);
+            Vector3 focus = new Vector3(CamFocusX, 0f, CamLookAhead);
             cam.transform.SetPositionAndRotation(focus - camRotation * Vector3.forward * CamDistance, camRotation);
 
             var follow = cam.gameObject.AddComponent<CameraFollow>();
@@ -224,6 +266,14 @@ namespace VascoRunner.EditorTools
             var levelSo = new SerializedObject(level);
             levelSo.FindProperty("ship").objectReferenceValue = controller;
             levelSo.FindProperty("health").objectReferenceValue = health;
+            levelSo.FindProperty("obstacles").objectReferenceValue = spawner;
+            levelSo.FindProperty("enemies").objectReferenceValue = enemySpawner;
+            levelSo.FindProperty("cam").objectReferenceValue = cam;
+            levelSo.FindProperty("sun").objectReferenceValue = Object.FindAnyObjectByType<Light>();
+            levelSo.FindProperty("defaultLevel").objectReferenceValue = levels[0];
+            levelSo.FindProperty("bossPrefab").objectReferenceValue = bossPrefab;
+            levelSo.FindProperty("bossSpawnAhead").floatValue = 42f;
+            levelSo.FindProperty("cameraFollow").objectReferenceValue = follow;
             Behaviour[] stopOnEnd = { controller, shooter, spawner, enemySpawner };
             SerializedProperty stopList = levelSo.FindProperty("disableOnEnd");
             stopList.arraySize = stopOnEnd.Length;
@@ -353,6 +403,202 @@ namespace VascoRunner.EditorTools
             return prefab.GetComponent<EnemyShip>();
         }
 
+        // Bala do boss: maior, vermelha (visível no mar escuro) e LENTA, para dar tempo de desviar.
+        private static Projectile CreateBossCannonballPrefab(Material material)
+        {
+            string path = $"{Root}/Prefabs/BossCannonball.prefab";
+            var existing = AssetDatabase.LoadAssetAtPath<Projectile>(path);
+            if (existing != null) return existing;
+
+            var ball = new GameObject("BossCannonball");
+            var model = new GameObject("Model");
+            model.transform.SetParent(ball.transform, false);
+            CreatePrimitive(PrimitiveType.Sphere, "Ball", model.transform, new Vector3(0f, 0.4f, 0f), Vector3.one * 0.6f, material);
+
+            var trigger = ball.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            trigger.center = new Vector3(0f, 0.4f, 0f);
+            trigger.radius = 0.35f;
+            var body = ball.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+
+            var projectile = ball.AddComponent<Projectile>();
+            var so = new SerializedObject(projectile);
+            so.FindProperty("speed").floatValue = 14f;   // jogador: 35
+            so.FindProperty("lifetime").floatValue = 4f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(ball, path);
+            Object.DestroyImmediate(ball);
+            return prefab.GetComponent<Projectile>();
+        }
+
+        // "Boss" (lógica, collider, faixa de aviso, canhão) > "Model" (visual: sprite trocável pela arte).
+        private static BossShip CreateBossPrefab(Material hullMaterial, Material warningMaterial, Projectile ballPrefab)
+        {
+            string path = $"{Root}/Prefabs/Boss.prefab";
+            var existing = AssetDatabase.LoadAssetAtPath<BossShip>(path);
+            if (existing != null) return existing;
+
+            var boss = new GameObject("Boss");
+            var model = new GameObject("Model");
+            model.transform.SetParent(boss.transform, false);
+            CreatePrimitive(PrimitiveType.Cube, "Hull", model.transform,
+                new Vector3(0f, 0.5f, 0f), new Vector3(2f, 1f, 4f), hullMaterial); // provisório (o sprite substitui)
+
+            // Faixa de aviso do tiro: da proa do boss até perto do Vasco, na pista dele.
+            // (Tamanho e posição são acertados em EnsureBossLayout, conforme BossHoldDistance.)
+            GameObject telegraph = CreatePrimitive(PrimitiveType.Cube, "Telegraph", boss.transform,
+                Vector3.zero, Vector3.one, warningMaterial);
+            telegraph.SetActive(false);
+
+            var muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(boss.transform, false);
+            muzzle.localPosition = new Vector3(0f, 0f, -2.2f);
+
+            var trigger = boss.AddComponent<BoxCollider>();
+            trigger.isTrigger = true;
+            trigger.center = new Vector3(0f, 0.6f, 0f);
+            trigger.size = new Vector3(2f, 1.2f, 4f);
+            var body = boss.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+
+            var ship = boss.AddComponent<BossShip>();
+            var so = new SerializedObject(ship);
+            so.FindProperty("model").objectReferenceValue = model.transform;
+            so.FindProperty("telegraph").objectReferenceValue = telegraph;
+            so.FindProperty("muzzle").objectReferenceValue = muzzle;
+            so.FindProperty("projectilePrefab").objectReferenceValue = ballPrefab;
+            so.FindProperty("holdDistance").floatValue = BossHoldDistance;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(boss, path);
+            Object.DestroyImmediate(boss);
+            return prefab.GetComponent<BossShip>();
+        }
+
+        /// <summary>
+        /// Acerta no prefab do boss (mesmo se ele já existir) a distância de luta e a faixa de aviso,
+        /// para valerem sempre as constantes acima.
+        /// </summary>
+        private static void EnsureBossLayout(BossShip prefab)
+        {
+            string path = AssetDatabase.GetAssetPath(prefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var boss = root.GetComponent<BossShip>();
+                var so = new SerializedObject(boss);
+                so.FindProperty("holdDistance").floatValue = BossHoldDistance;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                Transform telegraph = root.transform.Find("Telegraph");
+                if (telegraph != null)
+                {
+                    float stripLength = BossHoldDistance - 2f;
+                    telegraph.localPosition = new Vector3(0f, 0.03f, -2f - stripLength * 0.5f);
+                    telegraph.localScale = new Vector3(LaneWidth * 0.45f, 0.02f, stripLength);
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        // Mesmo efeito de impacto dos inimigos: On Hit → Play, On Sunk → PlayHeavy.
+        private static void EnsureBossHitFeedback(BossShip prefab, Material flashMaterial)
+        {
+            string path = AssetDatabase.GetAssetPath(prefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                if (root.GetComponent<HitFeedback>() != null) return; // já configurado
+
+                var boss = root.GetComponent<BossShip>();
+                var feedback = root.AddComponent<HitFeedback>();
+                SetReference(feedback, "model", root.transform.Find("Model"));
+                SetReference(feedback, "flashMaterial", flashMaterial);
+                UnityEventTools.AddPersistentListener(boss.onHit, feedback.Play);
+                UnityEventTools.AddPersistentListener(boss.onSunk, feedback.PlayHeavy);
+
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        /// <summary>
+        /// As duas fases (arquivos em Data). Só cria o que não existe: ajustes feitos à mão ficam.
+        /// </summary>
+        private static LevelDefinition[] EnsureLevelDefinitions()
+        {
+            DifficultyProfile[] profiles = EnsureDifficultyProfiles(); // [0] fácil, [1] normal, [2] difícil
+
+            LevelDefinition level2 = GetOrCreateLevel("Level_2", l =>
+            {
+                l.displayName = "Fase 2 - Pôr do sol";
+                l.duration = 90f;
+                l.hasBoss = true;
+                l.winMessage = "Rota das Especiarias concluída!";
+                l.maxLives = 5;
+                l.startLives = 3;
+                l.extraLivesOnEnter = 2;
+                l.fogColor = SunsetSky;
+                l.worldTint = SunsetTint;
+                l.sunColor = SunsetSun;
+                l.sunIntensity = 0.9f;
+            });
+
+            LevelDefinition level1 = GetOrCreateLevel("Level_1", l =>
+            {
+                l.displayName = "Fase 1";
+                l.duration = 120f;
+                l.hasBoss = false;
+                l.winMessage = "Próxima parada: o pôr do sol...";
+                l.maxLives = 3;
+                l.startLives = 3;
+                l.extraLivesOnEnter = 0;
+                l.fogColor = SeaHaze;
+                l.worldTint = Color.white;
+            });
+
+            // Preenche só o que estiver vazio (arquivos antigos não tinham esses campos;
+            // um perfil trocado à mão no Inspector é mantido).
+            bool changed = false;
+            if (level1.nextLevel == null) { level1.nextLevel = level2; changed = true; }
+            changed |= FillDifficulty(level1, profiles[0], profiles[1]); // Fase 1: Fácil → Normal
+            changed |= FillDifficulty(level2, profiles[1], profiles[2]); // Fase 2: Normal → Difícil
+            if (changed) AssetDatabase.SaveAssets();
+            return new[] { level1, level2 };
+        }
+
+        private static bool FillDifficulty(LevelDefinition level, DifficultyProfile start, DifficultyProfile end)
+        {
+            if (level.startDifficulty != null && level.endDifficulty != null) return false;
+            if (level.startDifficulty == null) level.startDifficulty = start;
+            if (level.endDifficulty == null) level.endDifficulty = end;
+            EditorUtility.SetDirty(level);
+            return true;
+        }
+
+        private static LevelDefinition GetOrCreateLevel(string name, System.Action<LevelDefinition> setup)
+        {
+            string path = $"{Root}/Data/{name}.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<LevelDefinition>(path);
+            if (existing != null) return existing;
+
+            var level = ScriptableObject.CreateInstance<LevelDefinition>();
+            setup(level);
+            AssetDatabase.CreateAsset(level, path);
+            return level;
+        }
+
         // ------------------------------------------------------------------ HUD
 
         private static void BuildHud(PlayerHealth health, PlayerShooter shooter, EnemySpawner enemySpawner,
@@ -371,11 +617,28 @@ namespace VascoRunner.EditorTools
             // Vida: canto superior esquerdo. Arte do grupo (escudos, uma imagem por quantidade
             // de vidas) se existir; senão, os corações provisórios.
             RectTransform heartsLayer = CreateLayer("Hearts", canvasGo.transform);
+            Sprite shieldFull = LoadArt("HUD/Shield_Full.png");
+            Sprite shieldEmpty = LoadArt("HUD/Shield_Empty.png");
             Sprite[] hpSprites =
             {
                 LoadArt("HUD/HP_0.png"), LoadArt("HUD/HP_1.png"), LoadArt("HUD/HP_2.png"), LoadArt("HUD/HP_3.png")
             };
-            if (System.Array.TrueForAll(hpSprites, s => s != null))
+            if (shieldFull != null && shieldEmpty != null)
+            {
+                // Um escudo por vida máxima da fase (3 na fase 1, até 5 na fase 2).
+                const int shieldScale = 3;
+                Image firstShield = CreatePixelImage("Shield_1", heartsLayer, shieldFull,
+                    new Vector2(0f, 1f), new Vector2(30f, -30f), shieldScale);
+                var shields = heartsLayer.gameObject.AddComponent<ShieldsHUD>();
+                var shieldsSo = new SerializedObject(shields);
+                shieldsSo.FindProperty("health").objectReferenceValue = health;
+                shieldsSo.FindProperty("shieldTemplate").objectReferenceValue = firstShield;
+                shieldsSo.FindProperty("fullSprite").objectReferenceValue = shieldFull;
+                shieldsSo.FindProperty("emptySprite").objectReferenceValue = shieldEmpty;
+                shieldsSo.FindProperty("spacing").floatValue = 28f * shieldScale; // mesmo espaço da arte HP_3
+                shieldsSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+            else if (System.Array.TrueForAll(hpSprites, s => s != null))
             {
                 Image livesImage = CreatePixelImage("Lives", heartsLayer, hpSprites[3],
                     new Vector2(0f, 1f), new Vector2(30f, -30f), 3);
@@ -442,6 +705,7 @@ namespace VascoRunner.EditorTools
             SetReference(alerts, "alertTemplate", alertTemplate.rectTransform);
 
             BuildProgressBar(canvasGo.transform, level, boatSprite, flagSprite, squareSprite);
+            BuildBossBar(canvasGo.transform, level, squareSprite);
             BuildPauseMenu(canvasGo.transform, level, squareSprite);
             BuildEndScreen(canvasGo.transform, level, squareSprite);
         }
@@ -520,6 +784,37 @@ namespace VascoRunner.EditorTools
             SetReference(progress, "shipIcon", boat.rectTransform);
         }
 
+        // Barra de vida do boss: topo da tela, escondida até o boss aparecer.
+        private static void BuildBossBar(Transform canvas, LevelManager level, Sprite squareSprite)
+        {
+            RectTransform bossLayer = CreateLayer("BossHealth", canvas);
+            RectTransform panel = CreateLayer("Panel", bossLayer);
+
+            // Nome e barra presos ao TOPO da tela (não ao centro): assim não se sobrepõem
+            // em telas com outra proporção (a Game view do editor, por exemplo).
+            Text bossName = CreateText("Name", panel, "GALEÃO PIRATA", 40, Vector2.zero);
+            bossName.fontStyle = FontStyle.Bold;
+            bossName.color = new Color(1f, 0.85f, 0.3f);
+            RectTransform nameRect = bossName.rectTransform;
+            nameRect.anchorMin = nameRect.anchorMax = nameRect.pivot = new Vector2(0.5f, 1f);
+            nameRect.anchoredPosition = new Vector2(0f, -10f);
+            nameRect.sizeDelta = new Vector2(800f, 56f);
+
+            Image back = CreateImage("Bar", panel, squareSprite,
+                new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(640f, 22f), new Color(0f, 0f, 0f, 0.7f));
+            Image fill = CreateImage("Fill", back.transform, squareSprite,
+                Vector2.zero, Vector2.zero, Vector2.zero, new Color(0.85f, 0.12f, 0.1f));
+            StretchToParent(fill.rectTransform);
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+
+            var hud = bossLayer.gameObject.AddComponent<BossHealthHUD>();
+            SetReference(hud, "level", level);
+            SetReference(hud, "panel", panel.gameObject);
+            SetReference(hud, "fill", fill);
+        }
+
         // Menu de pausa (Esc / P / Start). Os botões chamam funções do LevelManager.
         // Botões com arte do grupo quando existe; "Reiniciar" ainda não tem arte (usa o provisório).
         private static void BuildPauseMenu(Transform canvas, LevelManager level, Sprite squareSprite)
@@ -550,7 +845,7 @@ namespace VascoRunner.EditorTools
         }
 
         // Tela final: fica por último para desenhar por cima de todo o HUD.
-        //   Vitória: "CHEGOU!" + AVANÇAR (volta ao menu; só existe uma fase).
+        //   Vitória: "CHEGOU!" + frase da fase + AVANÇAR (próxima fase; na última, volta ao menu).
         //   Derrota: "NAUFRÁGIO" + Tentar de novo (sem arte ainda) + MENU.
         private static void BuildEndScreen(Transform canvas, LevelManager level, Sprite squareSprite)
         {
@@ -562,8 +857,10 @@ namespace VascoRunner.EditorTools
 
             Transform win = CreateLayer("Win", panel.transform);
             CreateTitle(win, "Titles/Title_Win.png", "CHEGOU!", new Color(1f, 0.85f, 0.2f), new Vector2(0f, 170f));
+            Text winMessage = CreateText("Message", win, "", 38, new Vector2(0f, 78f));
+            winMessage.color = new Color(1f, 0.92f, 0.7f);
             Button advance = CreateArtButton("Avancar", win, "Buttons/Btn_Avancar.png", "Avançar", new Vector2(0f, -20f), squareSprite, buttonScale);
-            UnityEventTools.AddPersistentListener(advance.onClick, level.GoToMainMenu);
+            UnityEventTools.AddPersistentListener(advance.onClick, level.AdvanceToNextLevel);
             CreateText("Hint", win, "R: jogar de novo", 30, new Vector2(0f, -170f));
 
             Transform lose = CreateLayer("Lose", panel.transform);
@@ -578,6 +875,7 @@ namespace VascoRunner.EditorTools
             SetReference(endScreen, "panel", panel.gameObject);
             SetReference(endScreen, "winGroup", win.gameObject);
             SetReference(endScreen, "winFirstSelected", advance.gameObject);
+            SetReference(endScreen, "winMessage", winMessage);
             SetReference(endScreen, "loseGroup", lose.gameObject);
             SetReference(endScreen, "loseFirstSelected", retry.gameObject);
         }
@@ -610,7 +908,7 @@ namespace VascoRunner.EditorTools
 
             CreateFolders();
             Sprite squareSprite = GetOrCreateSprite("Square", 8, (u, v) => Color.white);
-            DifficultyProfile[] profiles = EnsureDifficultyProfiles();
+            LevelDefinition[] levels = EnsureLevelDefinitions();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
@@ -630,46 +928,55 @@ namespace VascoRunner.EditorTools
             gameTitle.fontStyle = FontStyle.Bold;
             gameTitle.color = new Color(1f, 0.85f, 0.25f);
 
+            // JOGAR vai direto para a fase 1: a dificuldade segue as fases (não há mais escolha).
             Button play = CreateArtButton("Jogar", mainPanel, "Buttons/Btn_Jogar.png", "Jogar", new Vector2(0f, 40f), squareSprite, scale);
             Button quit = CreateArtButton("Sair", mainPanel, "Buttons/Btn_Sair.png", "Sair", new Vector2(0f, -120f), squareSprite, scale);
-            UnityEventTools.AddPersistentListener(play.onClick, menu.ShowDifficulty);
+            UnityEventTools.AddPersistentListener(play.onClick, menu.Play);
             UnityEventTools.AddPersistentListener(quit.onClick, menu.Quit);
 
             CreateText("Controls", mainPanel,
                 "A/D ou setas: trocar de pista     Espaço ou clique: atirar     R: recarregar     Esc: pausa",
                 30, new Vector2(0f, -440f));
 
-            // Tela 2: dificuldade (ainda sem arte: botões provisórios no mesmo estilo).
-            Transform difficultyPanel = CreateLayer("DifficultyPanel", canvasGo.transform);
-            CreateText("Subtitle", difficultyPanel, "Escolha a dificuldade", 70, new Vector2(0f, 300f));
+            SetReference(menu, "firstSelected", play.gameObject);
+            SetReference(menu, "debugLevel", levels[1]); // F2 no menu (só no editor): direto para a fase 2
 
-            string[] labels = { "Fácil", "Normal", "Difícil" };
-            UnityEngine.Events.UnityAction[] actions = { menu.PlayEasy, menu.PlayNormal, menu.PlayHard };
-            Button[] buttons = new Button[labels.Length];
-            for (int i = 0; i < labels.Length; i++)
-            {
-                buttons[i] = CreateArtButton(labels[i], difficultyPanel, null, labels[i],
-                    new Vector2(0f, 140f - i * 155f), squareSprite, scale);
-                // Ligação visível no Inspector do botão: On Click → MainMenuUI.PlayEasy/Normal/Hard.
-                UnityEventTools.AddPersistentListener(buttons[i].onClick, actions[i]);
-            }
-            SetReference(menu, "easy", profiles[0]);
-            SetReference(menu, "normal", profiles[1]);
-            SetReference(menu, "hard", profiles[2]);
-            Button back = CreateArtButton("Voltar", difficultyPanel, null, "Voltar", new Vector2(0f, -360f), squareSprite, 4);
-            UnityEventTools.AddPersistentListener(back.onClick, menu.ShowMain);
-
-            SetReference(menu, "mainPanel", mainPanel.gameObject);
-            SetReference(menu, "difficultyPanel", difficultyPanel.gameObject);
-            SetReference(menu, "mainFirstSelected", play.gameObject);
-            SetReference(menu, "difficultyFirstSelected", buttons[1].gameObject); // "Normal" já selecionado
-            difficultyPanel.gameObject.SetActive(false);
+            // Trilha sonora do menu (Audio/Music/Music_Menu.mp3), em loop com fade-in.
+            CreateMusic("MenuMusic", MenuMusicFile);
 
             CreateEventSystem();
 
             EditorSceneManager.SaveScene(scene, MenuScenePath);
             UpdateBuildSettings();
             Debug.Log("[Vasco] Menu inicial criado em " + MenuScenePath + ". Aperte Play para testar.");
+        }
+
+        // ------------------------------------------------------------------ Música
+
+        private const string MenuMusicFile = "Music/Music_Menu.mp3";
+
+        /// <summary>
+        /// Objeto com AudioSource + MusicPlayer tocando a trilha em loop.
+        /// Se o arquivo ainda não existir, não cria nada (a cena fica sem música).
+        /// </summary>
+        private static void CreateMusic(string name, string fileInAudioFolder)
+        {
+            string path = AudioImporterRules.AudioFolder + fileInAudioFolder;
+            if (AssetImporter.GetAtPath(path) is AudioImporter)
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate); // aplica as regras de áudio
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            if (clip == null)
+            {
+                Debug.LogWarning($"[Vasco] Música não encontrada em {path}. A cena ficou sem trilha.");
+                return;
+            }
+
+            var go = new GameObject(name, typeof(AudioSource), typeof(MusicPlayer));
+            var source = go.GetComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = true;
+            source.playOnAwake = false; // quem dá o Play (com fade-in) é o MusicPlayer
+            source.spatialBlend = 0f;   // 2D: mesmo volume em qualquer lugar da cena
         }
 
         // ------------------------------------------------------------------ Peças de UI
@@ -809,17 +1116,21 @@ namespace VascoRunner.EditorTools
 
         private static DifficultyProfile[] EnsureDifficultyProfiles()
         {
+            // Inimigos em ONDAS (wavesStart/End = inimigos por onda), escalonados em distância.
             return new[]
             {
                 GetOrCreateProfile("Difficulty_Easy",
                     rockStart: new Vector2(5f, 7f), rockEnd: new Vector2(3.5f, 5f), rocksStart: 1, rocksEnd: 2,
-                    enemyStart: new Vector2(12f, 15f), enemyEnd: new Vector2(9f, 12f), enemiesStart: 1, enemiesEnd: 1),
+                    enemyStart: new Vector2(9f, 11f), enemyEnd: new Vector2(7f, 9f), enemiesStart: 1, enemiesEnd: 2,
+                    wavesStart: 1, wavesEnd: 2),
                 GetOrCreateProfile("Difficulty_Normal",
                     rockStart: new Vector2(4f, 6f), rockEnd: new Vector2(2.5f, 3.5f), rocksStart: 1, rocksEnd: 2,
-                    enemyStart: new Vector2(10f, 13f), enemyEnd: new Vector2(6f, 8f), enemiesStart: 1, enemiesEnd: 2),
+                    enemyStart: new Vector2(7f, 9f), enemyEnd: new Vector2(5f, 6.5f), enemiesStart: 2, enemiesEnd: 3,
+                    wavesStart: 1, wavesEnd: 2),
                 GetOrCreateProfile("Difficulty_Hard",
                     rockStart: new Vector2(3f, 4f), rockEnd: new Vector2(2f, 2.5f), rocksStart: 2, rocksEnd: 2,
-                    enemyStart: new Vector2(8f, 10f), enemyEnd: new Vector2(4f, 6f), enemiesStart: 1, enemiesEnd: 2),
+                    enemyStart: new Vector2(5.5f, 7f), enemyEnd: new Vector2(4f, 5f), enemiesStart: 2, enemiesEnd: 3,
+                    wavesStart: 2, wavesEnd: 3),
             };
         }
 
@@ -1058,11 +1369,12 @@ namespace VascoRunner.EditorTools
         /// O pivô (centro do casco na água) fica na origem do "Sprite": é ali que ele gira e achata.
         /// Retorna o "Sprite" (alvo do HitFeedback).
         /// </summary>
-        private static Transform CreateWorldSprite(Transform model, Sprite art, Vector2 pivot, bool alignToLane)
+        private static Transform CreateWorldSprite(Transform model, Sprite art, Vector2 pivot, bool alignToLane,
+            float pixelsPerUnit = WorldPixelsPerUnit, string materialName = null, Color? color = null)
         {
-            Material material = GetOrCreateSpriteMaterial(art.texture);
-            float width = art.rect.width / WorldPixelsPerUnit;
-            float height = art.rect.height / WorldPixelsPerUnit;
+            Material material = GetOrCreateSpriteMaterial(art.texture, materialName, color);
+            float width = art.rect.width / pixelsPerUnit;
+            float height = art.rect.height / pixelsPerUnit;
 
             var spriteRoot = new GameObject("Sprite").transform;
             spriteRoot.SetParent(model, false);
@@ -1091,9 +1403,10 @@ namespace VascoRunner.EditorTools
             return spriteRoot;
         }
 
-        private static Material GetOrCreateSpriteMaterial(Texture2D texture)
+        // materialName: material próprio (ex.: boss provisório usando a arte do pirata, mas mais escuro).
+        private static Material GetOrCreateSpriteMaterial(Texture2D texture, string materialName = null, Color? color = null)
         {
-            string path = $"{Root}/Materials/M_Sprite_{texture.name}.mat";
+            string path = $"{Root}/Materials/{materialName ?? "M_Sprite_" + texture.name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
@@ -1107,6 +1420,7 @@ namespace VascoRunner.EditorTools
                 AssetDatabase.CreateAsset(mat, path);
             }
             mat.mainTexture = texture;
+            mat.SetColor("_Color", color ?? Color.white);
             EditorUtility.SetDirty(mat);
             return mat;
         }
@@ -1116,7 +1430,8 @@ namespace VascoRunner.EditorTools
         /// com os valores das constantes acima. Refaz a cada "Recriar": para ajustar tamanho,
         /// pivô ou ângulo de vez, mude as constantes (ajustes à mão no "Sprite" do prefab são refeitos).
         /// </summary>
-        private static void EnsurePrefabSprite(Component prefab, string artFile, Vector2 pivot, bool alignToLane)
+        private static void EnsurePrefabSprite(Component prefab, string artFile, Vector2 pivot, bool alignToLane,
+            float pixelsPerUnit = WorldPixelsPerUnit, string materialName = null, Color? color = null)
         {
             Sprite art = LoadWorldArt(artFile);
             if (art == null) return; // arte ainda não chegou: continua o provisório
@@ -1131,7 +1446,7 @@ namespace VascoRunner.EditorTools
                 for (int i = model.childCount - 1; i >= 0; i--)
                     Object.DestroyImmediate(model.GetChild(i).gameObject); // remove cubos/esfera/sprite antigo
 
-                Transform spriteRoot = CreateWorldSprite(model, art, pivot, alignToLane);
+                Transform spriteRoot = CreateWorldSprite(model, art, pivot, alignToLane, pixelsPerUnit, materialName, color);
 
                 var feedback = root.GetComponent<HitFeedback>();
                 if (feedback != null) SetReference(feedback, "model", spriteRoot);
@@ -1147,7 +1462,7 @@ namespace VascoRunner.EditorTools
         // Cria o perfil só se ainda não existir: ajustes feitos à mão no arquivo são preservados.
         private static DifficultyProfile GetOrCreateProfile(string name,
             Vector2 rockStart, Vector2 rockEnd, int rocksStart, int rocksEnd,
-            Vector2 enemyStart, Vector2 enemyEnd, int enemiesStart, int enemiesEnd)
+            Vector2 enemyStart, Vector2 enemyEnd, int enemiesStart, int enemiesEnd, int wavesStart, int wavesEnd)
         {
             string path = $"{Root}/Data/{name}.asset";
             var existing = AssetDatabase.LoadAssetAtPath<DifficultyProfile>(path);
@@ -1162,8 +1477,30 @@ namespace VascoRunner.EditorTools
             profile.enemyIntervalEnd = enemyEnd;
             profile.maxEnemiesStart = enemiesStart;
             profile.maxEnemiesEnd = enemiesEnd;
+            profile.enemiesPerWaveStart = wavesStart;
+            profile.enemiesPerWaveEnd = wavesEnd;
             AssetDatabase.CreateAsset(profile, path);
             return profile;
+        }
+
+        // Material das linhas das pistas (shader próprio, transparente). A opacidade é do LaneLinesFlasher.
+        private static Material GetOrCreateLaneLineMaterial()
+        {
+            Shader shader = Shader.Find("VascoRunner/LaneLine");
+            if (shader == null)
+            {
+                Debug.LogError("[Vasco] Shader VascoRunner/LaneLine não encontrado (Assets/_Project/Shaders).");
+                return GetOrCreateMaterial("M_Lane", Color.white);
+            }
+
+            string path = $"{Root}/Materials/M_LaneLine.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader) { color = Color.white };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            return mat;
         }
 
         // unlit = true: cor sólida, sem luz nem sombra (ideal para o flash de dano).

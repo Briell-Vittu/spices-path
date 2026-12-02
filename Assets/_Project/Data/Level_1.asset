@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b7cb313f6998ee46bc906fe92c48ba7, type: 3}
+  m_Name: Level_1
+  m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.LevelDefinition
+  displayName: Fase 1
+  duration: 120
+  startDifficulty: {fileID: 11400000, guid: 69bdabbad3e21e8428d005f059a42680, type: 2}
+  endDifficulty: {fileID: 11400000, guid: e7d9c82b1d6e8f54c85fc2d32b64c071, type: 2}
+  difficultyRamp:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  hasBoss: 0
+  nextLevel: {fileID: 11400000, guid: bb50bf58d8f3dfc4dad28ec09feb4e68, type: 2}
+  winMessage: "Pr\xF3xima parada: o p\xF4r do sol..."
+  maxLives: 3
+  startLives: 3
+  extraLivesOnEnter: 0
+  fogColor: {r: 0.62, g: 0.78, b: 0.9, a: 1}
+  worldTint: {r: 1, g: 1, b: 1, a: 1}
+  sunColor: {r: 1, g: 0.957, b: 0.839, a: 1}
+  sunIntensity: 1

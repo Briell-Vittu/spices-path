@@ -59,6 +59,10 @@ Shader "VascoRunner/IsoOceanTiles"
                 float _FramesPerSecond;
             CBUFFER_END
 
+            // Cor do clima da fase (global, definida pelo LevelManager). Alfa 0 = não definida: branco.
+            half4 _VR_WorldTint;
+            half3 WorldTint() { return _VR_WorldTint.a > 0.5 ? _VR_WorldTint.rgb : half3(1, 1, 1); }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -113,6 +117,7 @@ Shader "VascoRunner/IsoOceanTiles"
 
                 if (color.a < 0.5) color = _DarkColor; // segurança: nunca mostrar "buraco"
 
+                color.rgb *= WorldTint();
                 color.rgb = MixFog(color.rgb, input.fogFactor);
                 return half4(color.rgb, 1);
             }

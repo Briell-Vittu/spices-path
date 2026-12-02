@@ -33,8 +33,10 @@ namespace VascoRunner
 
         [Header("Posição")]
         [Tooltip("Quão à frente do Vasco o inimigo nasce. Deve ficar fora da tela ou dentro da neblina, " +
-                 "e MENOR que o Spawn Ahead do ObstacleSpawner (para as pedras do caminho já existirem).")]
-        [SerializeField] private float spawnAhead = 55f;
+                 "e MENOR que o Spawn Ahead do ObstacleSpawner (para as pedras do caminho já existirem).\n" +
+                 "Menor = o '!' avisa a pista mais em cima da hora (mais difícil). " +
+                 "Se o inimigo começar a 'brotar' visível na tela, aumente.")]
+        [SerializeField] private float spawnAhead = 42f; // era 55: com a câmera mais perto, o aviso durava demais
         [Tooltip("Folga em Z ao checar pedras no caminho (meio casco + raio da pedra).")]
         [SerializeField] private float pathMargin = 2f;
 

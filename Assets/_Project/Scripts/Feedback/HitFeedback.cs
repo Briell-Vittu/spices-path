@@ -13,6 +13,9 @@ namespace VascoRunner
     /// Não sabe nada de vida ou dano: só expõe Play() e PlayHeavy().
     /// Quem chama são os eventos (PlayerHealth.onDamaged, EnemyShip.onHit...), ligados no Inspector.
     /// Funciona com qualquer arte: pega todos os Renderers dentro do "model".
+    ///   - Modelo 3D: troca o material pelo flashMaterial (cor sólida).
+    ///   - Sprite (shader VascoRunner/PixelSprite): liga o "_Flash" do próprio material,
+    ///     assim só o desenho fica branco, com o contorno do sprite.
     /// </summary>
     public class HitFeedback : MonoBehaviour
     {
@@ -42,9 +45,14 @@ namespace VascoRunner
         [Tooltip("PlayHeavy multiplica hit-stop, tremor e squash por este valor.")]
         [SerializeField, Min(1f)] private float heavyMultiplier = 2.5f;
 
+        private static readonly int FlashId = Shader.PropertyToID("_Flash");
+
         private Renderer[] renderers;
         private Material[][] originalMaterials;
         private Material[][] flashMaterials;
+        private bool[] usesFlashProperty; // true = sprite: pinta via _Flash em vez de trocar o material
+        private bool hasFlashProperty;
+        private MaterialPropertyBlock flashBlock;
         private Vector3 baseScale;
         private Coroutine flashRoutine;
         private Coroutine squashRoutine;
@@ -60,9 +68,14 @@ namespace VascoRunner
             renderers = Visual.GetComponentsInChildren<Renderer>(true);
             originalMaterials = new Material[renderers.Length][];
             flashMaterials = new Material[renderers.Length][];
+            usesFlashProperty = new bool[renderers.Length];
+            flashBlock = new MaterialPropertyBlock();
             for (int i = 0; i < renderers.Length; i++)
             {
                 originalMaterials[i] = renderers[i].sharedMaterials;
+                Material first = originalMaterials[i].Length > 0 ? originalMaterials[i][0] : null;
+                usesFlashProperty[i] = first != null && first.HasProperty(FlashId);
+                hasFlashProperty |= usesFlashProperty[i];
                 flashMaterials[i] = new Material[originalMaterials[i].Length];
                 for (int m = 0; m < flashMaterials[i].Length; m++) flashMaterials[i][m] = flashMaterial;
             }
@@ -78,7 +91,7 @@ namespace VascoRunner
         {
             if (!isActiveAndEnabled) return;
 
-            if (flashMaterial != null && flashDuration > 0f)
+            if ((flashMaterial != null || hasFlashProperty) && flashDuration > 0f)
             {
                 if (flashRoutine != null) StopCoroutine(flashRoutine);
                 flashRoutine = StartCoroutine(FlashRoutine());
@@ -118,9 +131,22 @@ namespace VascoRunner
 
         private void SetFlash(bool on)
         {
+            if (renderers == null) return;
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] != null) renderers[i].sharedMaterials = on ? flashMaterials[i] : originalMaterials[i];
+                Renderer r = renderers[i];
+                if (r == null) continue;
+
+                if (usesFlashProperty[i])
+                {
+                    r.GetPropertyBlock(flashBlock);
+                    flashBlock.SetFloat(FlashId, on ? 1f : 0f);
+                    r.SetPropertyBlock(flashBlock);
+                }
+                else if (flashMaterial != null)
+                {
+                    r.sharedMaterials = on ? flashMaterials[i] : originalMaterials[i];
+                }
             }
         }
 

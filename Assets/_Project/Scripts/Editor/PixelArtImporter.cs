@@ -13,6 +13,7 @@ namespace VascoRunner.EditorTools
     public class PixelArtImporter : AssetPostprocessor
     {
         public const string ArtFolder = "Assets/_Project/Art/";
+        private const int MaxSize = 8192;
 
         private void OnPreprocessTexture()
         {
@@ -29,7 +30,8 @@ namespace VascoRunner.EditorTools
                 importer.textureType != TextureImporterType.Sprite ||
                 importer.filterMode != FilterMode.Point ||
                 importer.textureCompression != TextureImporterCompression.Uncompressed ||
-                importer.mipmapEnabled;
+                importer.mipmapEnabled ||
+                importer.maxTextureSize < MaxSize;
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
@@ -38,6 +40,9 @@ namespace VascoRunner.EditorTools
             importer.mipmapEnabled = false;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
+            // Faixas de animação podem ser largas (oceano: 24 quadros × 96 px = 2304 px).
+            // O padrão da Unity (2048) reduziria a imagem e estragaria os pixels.
+            importer.maxTextureSize = Mathf.Max(importer.maxTextureSize, MaxSize);
             return changed;
         }
     }

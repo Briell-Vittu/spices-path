@@ -38,14 +38,34 @@ namespace VascoRunner.EditorTools
         private const float CamYaw = -40f;       // 0 = vertical; -30 = mais em pé; -50 = mais deitado (quase de canto a canto)
         private const float CamFieldOfView = 40f; // só perspectiva: menor = menos distorção nas bordas
         private const float CamOrthoSize = 8f;    // só ortográfica
-        private const float CamDistance = 22f;
-        private const float CamLookAhead = 6f;   // mira à frente do navio: ele fica no canto inferior esquerdo
+        private const float CamDistance = 16f;   // menor = câmera mais perto (objetos maiores). Era 22.
+        private const float CamLookAhead = 4.5f; // mira à frente do navio: ele fica no canto inferior esquerdo. Era 6.
 
         // Neblina: esconde as pedras e inimigos nascendo no horizonte (a perspectiva enxerga longe).
         // A cor também é o fundo da câmera, para o horizonte "sumir" na neblina.
         private static readonly Color SeaHaze = new Color(0.62f, 0.78f, 0.9f);
-        private const float FogStart = 40f;      // distância da câmera onde a neblina começa
-        private const float FogEnd = 75f;        // distância onde tudo some
+        // A neblina é medida a partir da CÂMERA: se a câmera chega mais perto, diminua os dois valores
+        // na mesma proporção, senão as pedras e os inimigos aparecem "do nada" no horizonte.
+        private const float FogStart = 34f;      // distância da câmera onde a neblina começa (era 40)
+        private const float FogEnd = 69f;        // distância onde tudo some (era 75)
+
+        // Sprites do grupo no mundo 3D (Assets/_Project/Art/World).
+        //   PixelsPerUnit: quantos pixels da arte cabem em 1 unidade (a pista tem 2.5).
+        //   Menor = tudo maior. O mesmo valor para todos mantém os pixels do mesmo tamanho.
+        //   Pivot: ponto da imagem (0 a 1) que fica no centro da pista = MEIO do casco (entre a quilha
+        //          e a amurada), para o barco parecer centralizado na pista e não "apoiado" na linha do meio.
+        //          X anda pela quilha, Y sobe a partir da base da imagem. Y maior = barco mais para BAIXO na tela.
+        //          Dá para testar ao vivo: no Play, mude o Pivot do componente SpriteBillboard (objeto "Sprite").
+        //   ArtKeelAngle: ângulo da quilha desenhada (linha de pixel art 2:1 = 26.57°). O SpriteBillboard
+        //          gira a imagem para essa linha seguir a pista na tela.
+        private const float WorldPixelsPerUnit = 48f;
+        private const float ArtKeelAngle = 26.57f;
+        private const string ShipArtFile = "Ship_Vasco.png";
+        private const string EnemyArtFile = "Enemy_Pirate.png";
+        private const string RockArtFile = "Rock_01.png";
+        private static readonly Vector2 ShipPivot = new Vector2(0.535f, 0.26f);  // quilha em ~0.14, amurada em ~0.37
+        private static readonly Vector2 EnemyPivot = new Vector2(0.62f, 0.23f);  // quilha em ~0.09, amurada em ~0.37
+        private static readonly Vector2 RockPivot = new Vector2(0.5f, 0.15f);
 
         [MenuItem("Vasco/Construir Greybox")]
         public static void Build()
@@ -60,7 +80,9 @@ namespace VascoRunner.EditorTools
 
             CreateFolders();
 
-            Material oceanMat = GetOrCreateMaterial("M_Ocean", new Color(0.13f, 0.45f, 0.75f));
+            // Oceano: tiles isométricos da arte (Art/World/Ocean) ou, se faltarem, azul liso.
+            Material oceanMat = CreateOceanTilesMaterial()
+                                ?? GetOrCreateMaterial("M_Ocean", new Color(0.13f, 0.45f, 0.75f));
             Material shipMat = GetOrCreateMaterial("M_Ship", new Color(0.55f, 0.27f, 0.12f));
             Material laneMat = GetOrCreateMaterial("M_Lane", Color.white);
             Material rockMat = GetOrCreateMaterial("M_Rock", new Color(0.4f, 0.4f, 0.42f));
@@ -93,10 +115,21 @@ namespace VascoRunner.EditorTools
             var model = new GameObject("Model");
             model.transform.SetParent(vasco.transform, false);
 
-            CreatePrimitive(PrimitiveType.Cube, "Hull", model.transform,
-                new Vector3(0f, 0.3f, 0f), new Vector3(1f, 0.6f, 2f), shipMat);
-            CreatePrimitive(PrimitiveType.Cube, "Bow", model.transform,
-                new Vector3(0f, 0.3f, 1.2f), new Vector3(0.6f, 0.4f, 0.5f), shipMat);
+            // Visual: sprite do grupo (Art/World/Ship_Vasco.png) ou, se não existir, cubos provisórios.
+            // O HitFeedback "achata" o sprite (squashTarget); nos cubos, o Model inteiro.
+            Transform squashTarget = model.transform;
+            Sprite shipArt = LoadWorldArt(ShipArtFile);
+            if (shipArt != null)
+            {
+                squashTarget = CreateWorldSprite(model.transform, shipArt, ShipPivot, alignToLane: true);
+            }
+            else
+            {
+                CreatePrimitive(PrimitiveType.Cube, "Hull", model.transform,
+                    new Vector3(0f, 0.3f, 0f), new Vector3(1f, 0.6f, 2f), shipMat);
+                CreatePrimitive(PrimitiveType.Cube, "Bow", model.transform,
+                    new Vector3(0f, 0.3f, 1.2f), new Vector3(0.6f, 0.4f, 0.5f), shipMat);
+            }
 
             var controller = vasco.AddComponent<ShipController>();
             var controllerSo = new SerializedObject(controller);
@@ -122,7 +155,7 @@ namespace VascoRunner.EditorTools
             // com mais hit-stop e tremor que o inimigo (perder vida tem que ser sentido).
             var playerFeedback = vasco.AddComponent<HitFeedback>();
             var feedbackSo = new SerializedObject(playerFeedback);
-            feedbackSo.FindProperty("model").objectReferenceValue = model.transform;
+            feedbackSo.FindProperty("model").objectReferenceValue = squashTarget;
             feedbackSo.FindProperty("flashMaterial").objectReferenceValue = flashWhiteMat;
             feedbackSo.FindProperty("flashDuration").floatValue = 0.12f;
             feedbackSo.FindProperty("hitStop").floatValue = 0.1f;
@@ -147,6 +180,7 @@ namespace VascoRunner.EditorTools
 
             // --- Pedregulhos: prefab + spawner ---
             Obstacle rockPrefab = CreateRockPrefab(rockMat);
+            EnsurePrefabSprite(rockPrefab, RockArtFile, RockPivot, alignToLane: false);
             var spawner = new GameObject("ObstacleSpawner").AddComponent<ObstacleSpawner>();
             SetReference(spawner, "ship", controller);
             SetReference(spawner, "rockPrefab", rockPrefab);
@@ -156,6 +190,7 @@ namespace VascoRunner.EditorTools
             SetReference(enemySpawner, "ship", controller);
             EnemyShip enemyPrefab = CreateEnemyPrefab(enemyMat, warningMat);
             EnsureEnemyHitFeedback(enemyPrefab, flashWhiteMat);
+            EnsurePrefabSprite(enemyPrefab, EnemyArtFile, EnemyPivot, alignToLane: true);
             SetReference(enemySpawner, "enemyPrefab", enemyPrefab);
             SetReference(enemySpawner, "obstacles", spawner);
 
@@ -940,6 +975,166 @@ namespace VascoRunner.EditorTools
                 // Ligações visíveis no Inspector do prefab: On Hit → Play, On Sunk → PlayHeavy.
                 UnityEventTools.AddPersistentListener(enemy.onHit, feedback.Play);
                 UnityEventTools.AddPersistentListener(enemy.onSunk, feedback.PlayHeavy);
+
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        // ------------------------------------------------------------------ Oceano com tiles
+
+        // Arquivos em Art/World/Ocean. Cada um é uma faixa de losangos 96x48 (quadros da animação).
+        private const string OceanLaneFile = "Ocean/Ocean_Lane.png";
+        private const string OceanUpperFile = "Ocean/Ocean_BorderUpper.png";
+        private const string OceanLowerFile = "Ocean/Ocean_BorderLower.png";
+        private const float OceanFramesPerSecond = 8f;      // 24 quadros a 8 por segundo = ciclo de 3 s
+        private static readonly Color OceanDark = new Color32(0x22, 0x20, 0x34, 0xFF); // cor do Ocean_Dark.png
+
+        /// <summary>
+        /// Material do oceano em tiles: 1 tile por pista, 1 tile de borda de cada lado, escuro no resto.
+        /// Retorna null se algum dos 3 PNGs de água ainda não existir (aí o builder usa o azul liso).
+        /// </summary>
+        private static Material CreateOceanTilesMaterial()
+        {
+            Texture2D lane = LoadWorldTexture(OceanLaneFile);
+            Texture2D upper = LoadWorldTexture(OceanUpperFile);
+            Texture2D lower = LoadWorldTexture(OceanLowerFile);
+            if (lane == null || upper == null || lower == null) return null;
+
+            Shader shader = Shader.Find("VascoRunner/IsoOceanTiles");
+            if (shader == null)
+            {
+                Debug.LogError("[Vasco] Shader VascoRunner/IsoOceanTiles não encontrado (Assets/_Project/Shaders).");
+                return null;
+            }
+
+            string path = $"{Root}/Materials/M_Ocean_Tiles.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = shader;
+            mat.SetTexture("_LaneTex", lane);
+            mat.SetTexture("_UpperTex", upper);
+            mat.SetTexture("_LowerTex", lower);
+            mat.SetColor("_DarkColor", OceanDark);
+            mat.SetFloat("_MinX", -LaneCount * LaneWidth * 0.5f);
+            mat.SetFloat("_LaneCount", LaneCount);
+            mat.SetFloat("_TileSize", LaneWidth);
+            mat.SetVector("_DiamondSize", new Vector4(96f, 48f, 0f, 0f));
+            mat.SetFloat("_FramesPerSecond", OceanFramesPerSecond);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Texture2D LoadWorldTexture(string fileName)
+        {
+            string path = WorldArtRoot + fileName;
+            if (AssetImporter.GetAtPath(path) is not TextureImporter importer) return null;
+            if (PixelArtImporter.Apply(importer)) importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // ------------------------------------------------------------------ Sprites no mundo 3D
+
+        private const string WorldArtRoot = PixelArtImporter.ArtFolder + "World/";
+
+        // Igual ao LoadArt, mas para a pasta Art/World. Null = arte ainda não existe.
+        private static Sprite LoadWorldArt(string fileName)
+        {
+            string path = WorldArtRoot + fileName;
+            if (AssetImporter.GetAtPath(path) is not TextureImporter importer) return null;
+            if (PixelArtImporter.Apply(importer)) importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>
+        /// Cria dentro do Model: "Sprite" (SpriteBillboard, sempre de frente para a câmera) > "Quad" (a imagem).
+        /// O pivô (centro do casco na água) fica na origem do "Sprite": é ali que ele gira e achata.
+        /// Retorna o "Sprite" (alvo do HitFeedback).
+        /// </summary>
+        private static Transform CreateWorldSprite(Transform model, Sprite art, Vector2 pivot, bool alignToLane)
+        {
+            Material material = GetOrCreateSpriteMaterial(art.texture);
+            float width = art.rect.width / WorldPixelsPerUnit;
+            float height = art.rect.height / WorldPixelsPerUnit;
+
+            var spriteRoot = new GameObject("Sprite").transform;
+            spriteRoot.SetParent(model, false);
+            spriteRoot.rotation = Quaternion.Euler(CamPitch, CamYaw, 0f); // já de frente para a câmera no editor
+
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "Quad";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(spriteRoot, false);
+            quad.transform.localPosition = new Vector3((0.5f - pivot.x) * width, (0.5f - pivot.y) * height, 0f);
+            quad.transform.localScale = new Vector3(width, height, 1f); // X negativo = espelhar a arte
+
+            var billboard = spriteRoot.gameObject.AddComponent<SpriteBillboard>();
+            var so = new SerializedObject(billboard);
+            so.FindProperty("quad").objectReferenceValue = quad.transform;
+            so.FindProperty("spriteSize").vector2Value = new Vector2(width, height);
+            so.FindProperty("pivot").vector2Value = pivot;
+            so.FindProperty("alignToLane").boolValue = alignToLane;
+            so.FindProperty("artKeelAngle").floatValue = ArtKeelAngle;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return spriteRoot;
+        }
+
+        private static Material GetOrCreateSpriteMaterial(Texture2D texture)
+        {
+            string path = $"{Root}/Materials/M_Sprite_{texture.name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("VascoRunner/PixelSprite");
+                if (shader == null)
+                {
+                    Debug.LogError("[Vasco] Shader VascoRunner/PixelSprite não encontrado (Assets/_Project/Shaders).");
+                    shader = Shader.Find("Universal Render Pipeline/Unlit");
+                }
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.mainTexture = texture;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>
+        /// Troca o visual do prefab (cubos/esfera ou um sprite antigo) pela arte do grupo,
+        /// com os valores das constantes acima. Refaz a cada "Recriar": para ajustar tamanho,
+        /// pivô ou ângulo de vez, mude as constantes (ajustes à mão no "Sprite" do prefab são refeitos).
+        /// </summary>
+        private static void EnsurePrefabSprite(Component prefab, string artFile, Vector2 pivot, bool alignToLane)
+        {
+            Sprite art = LoadWorldArt(artFile);
+            if (art == null) return; // arte ainda não chegou: continua o provisório
+
+            string path = AssetDatabase.GetAssetPath(prefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                Transform model = root.transform.Find("Model");
+                if (model == null) return;
+
+                for (int i = model.childCount - 1; i >= 0; i--)
+                    Object.DestroyImmediate(model.GetChild(i).gameObject); // remove cubos/esfera/sprite antigo
+
+                Transform spriteRoot = CreateWorldSprite(model, art, pivot, alignToLane);
+
+                var feedback = root.GetComponent<HitFeedback>();
+                if (feedback != null) SetReference(feedback, "model", spriteRoot);
 
                 PrefabUtility.SaveAsPrefabAsset(root, path);
             }

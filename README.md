@@ -109,11 +109,13 @@ Assets/_Project/
 
 ## 👥 Equipe
 
-<!-- TODO: preencha com os nomes e links (LinkedIn / itch / ArtStation) -->
+<!-- TODO: acrescentar links (LinkedIn / itch / ArtStation) de cada um -->
+Grupo 7 da Week Jam IPCA (TeSP em Design de Jogos Digitais).
+
 | Função | Quem |
 |---|---|
-| Programação e mecânicas | _seu nome_ ([@Briell-Vittu](https://github.com/Briell-Vittu)) · _nome do 2º programador_ |
-| Arte | _nomes da equipe de arte_ |
-| Som | _nomes_ |
+| Programação e mecânicas | Victor Ferreira ([@Briell-Vittu](https://github.com/Briell-Vittu)) |
+| Arte | Andrey · João Vitor |
+| Som | Caleb Bragança |
 
-Feito em uma week jam, com entrega em 04/12/2026.
+Feito na Week Jam IPCA 2026, de 27/11 a 04/12/2026, com o tema *Lendas ou eventos históricos da cultura portuguesa*.

@@ -33,6 +33,9 @@ namespace VascoRunner
         [SerializeField, Min(4f)] private float holdDistance = 14f;
         [Tooltip("Velocidade (relativa ao Vasco) com que ele chega até a distância de luta.")]
         [SerializeField, Min(0.5f)] private float entrySpeed = 6f;
+        [Tooltip("Folga mínima (em Z) entre o boss e qualquer pedra da pista dele. " +
+                 "Meio casco do boss + raio da pedra + uma margem.")]
+        [SerializeField, Min(0f)] private float rockClearance = 3.5f;
 
         [Header("Troca de pista")]
         [Tooltip("Segundos entre trocas de pista (mínimo e máximo).")]
@@ -86,6 +89,7 @@ namespace VascoRunner
         private ShipController target;
         private PlayerHealth targetHealth;
         private EnemySpawner spawner;
+        private ObstacleSpawner obstacles;
         private State state = State.Entering;
         private int health;
         private float distance;       // quanto à frente do Vasco ele está
@@ -97,11 +101,12 @@ namespace VascoRunner
         private int nextSummon;
 
         /// <summary>Chamado pelo LevelManager logo depois de criar o boss.</summary>
-        public void Init(ShipController player, EnemySpawner pirateSpawner, int lane, float startDistance)
+        public void Init(ShipController player, EnemySpawner pirateSpawner, ObstacleSpawner rocks, int lane, float startDistance)
         {
             target = player;
             targetHealth = player.GetComponent<PlayerHealth>();
             spawner = pirateSpawner;
+            obstacles = rocks;
             Lane = lane;
             distance = startDistance;
             health = maxHealth;
@@ -132,9 +137,14 @@ namespace VascoRunner
             float dt = Time.deltaTime;
 
             // --- Z: chega até a distância de luta e depois acompanha o Vasco.
+            //     As pedras ficam paradas no mundo e o boss anda junto com o Vasco: se ele
+            //     simplesmente viesse até a distância de luta, atravessaria as pedras da pista.
+            //     Então ele para logo à frente da última pedra da pista e vai "descendo"
+            //     conforme o Vasco passa por elas.
             if (state == State.Entering)
             {
-                distance = Mathf.MoveTowards(distance, holdDistance, entrySpeed * dt);
+                float targetDistance = Mathf.Max(holdDistance, MinDistanceAheadOfRocks(Lane));
+                distance = Mathf.MoveTowards(distance, targetDistance, entrySpeed * dt);
                 if (distance <= holdDistance + 0.01f) state = State.Fighting;
             }
 
@@ -189,21 +199,50 @@ namespace VascoRunner
             int laneCount = target.LaneCount;
             if (laneCount < 2) return;
 
-            // Às vezes vai para a pista do jogador (pressão); senão, uma pista qualquer diferente.
-            int newLane;
-            if (target.CurrentLane != Lane && Random.value < chasePlayerChance)
-            {
-                newLane = target.CurrentLane;
-            }
-            else
-            {
-                newLane = Random.Range(0, laneCount - 1);
-                if (newLane >= Lane) newLane++; // pula a pista atual
-            }
+            // Às vezes tenta primeiro a pista do jogador (pressão); depois, as outras em ordem aleatória.
+            bool chase = target.CurrentLane != Lane && Random.value < chasePlayerChance;
+            int first = chase ? target.CurrentLane : -1;
+            int offset = Random.Range(0, laneCount);
 
-            // Evita entrar numa pista com pirata (ficariam um em cima do outro).
-            if (spawner != null && spawner.IsLaneTakenByEnemy(newLane)) return;
-            Lane = newLane;
+            for (int i = -1; i < laneCount; i++)
+            {
+                int candidate = i < 0 ? first : (offset + i) % laneCount;
+                if (candidate < 0 || candidate == Lane) continue;
+                if (!CanMoveTo(candidate)) continue;
+
+                Lane = candidate;
+                return;
+            }
+            // Nenhuma pista livre agora: fica onde está e tenta de novo na próxima troca.
+        }
+
+        /// <summary>
+        /// Pode ir para esta pista? Não pode haver pirata nela (ficariam um em cima do outro)
+        /// e nenhuma pista no caminho (incluindo o destino) pode ter pedra que ainda vá cruzar com o boss.
+        /// </summary>
+        private bool CanMoveTo(int lane)
+        {
+            if (spawner != null && spawner.IsLaneTakenByEnemy(lane)) return false;
+
+            int from = Mathf.Min(Lane, lane), to = Mathf.Max(Lane, lane);
+            for (int l = from; l <= to; l++)
+            {
+                if (l == Lane) continue; // a pista atual já está livre (o boss não atravessa pedras)
+                if (MinDistanceAheadOfRocks(l) > distance) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Distância mínima (à frente do Vasco) em que o boss fica livre de TODAS as pedras desta pista.
+        /// As pedras não andam, então a pedra mais distante é a última que pode encostar no boss.
+        /// </summary>
+        private float MinDistanceAheadOfRocks(int lane)
+        {
+            if (obstacles == null) return 0f;
+            float farthest = obstacles.FarthestRockZ(lane);
+            if (float.IsNegativeInfinity(farthest)) return 0f;
+            return farthest - target.transform.position.z + rockClearance;
         }
 
         private void Fire(bool angry)

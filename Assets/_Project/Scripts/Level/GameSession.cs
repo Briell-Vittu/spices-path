@@ -23,11 +23,18 @@ namespace VascoRunner
         /// </summary>
         public static int LevelStartLives { get; set; } = -1;
 
+        /// <summary>
+        /// Só para testes no editor (menu Vasco > Teste > Ir direto para o boss):
+        /// a próxima fase carregada chama o boss logo no começo. É consumido uma vez.
+        /// </summary>
+        public static bool DebugStartAtBoss { get; set; }
+
         /// <summary>Começa uma partida nova (da fase 1, vidas padrão). Chamado pelo menu.</summary>
         public static void ResetRun()
         {
             CurrentLevel = null;
             LevelStartLives = -1;
+            DebugStartAtBoss = false;
         }
 
         // O projeto entra no Play SEM recarregar o domínio (configuração da Unity 6),

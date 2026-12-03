@@ -26,6 +26,15 @@ namespace VascoRunner
         [Tooltip("Mostra 'Vidas: X' no canto da tela. Temporário, até o HUD de corações ficar pronto.")]
         [SerializeField] private bool showDebugLives = true;
 
+        [Header("Naufrágio (sem vidas)")]
+        [Tooltip("Velocidade com que o navio afunda (unidades por segundo). Pirata: 1.5.")]
+        [SerializeField, Min(0f)] private float sinkSpeed = 1.5f;
+        [Tooltip("Quanto o navio inclina enquanto afunda (graus por segundo). O pirata usa 60, mas some em ~1 s; " +
+                 "o Vasco afunda por 2,5 s, então 30 (≈75° no total) para não virar de cabeça para baixo.")]
+        [SerializeField] private float sinkRollSpeed = 30f;
+        [Tooltip("Segundos afundando (depois disso ele já sumiu na água).")]
+        [SerializeField, Min(0f)] private float sinkDuration = 2.5f;
+
         [Header("Eventos (HUD, arte, som)")]
         [Tooltip("Sempre que as vidas mudam. Recebe as vidas restantes. Ligue aqui o HUD de corações.")]
         public UnityEvent<int> onLivesChanged;
@@ -121,12 +130,32 @@ namespace VascoRunner
             invulnerableTimer = 0f;
             SetVisible(true);
 
-            // Para o navio. A tela de game over entra na Etapa 4.
+            // Para o navio (o ShipController também para de mexer na inclinação do Model).
             var controller = GetComponent<ShipController>();
             if (controller != null) controller.enabled = false;
 
             Debug.Log("[Vasco] GAME OVER");
             onDeath?.Invoke();
+
+            if (model != null && sinkDuration > 0f) StartCoroutine(SinkRoutine());
+        }
+
+        /// <summary>
+        /// Naufrágio igual ao dos piratas: desce e inclina até sumir na água.
+        /// Só o Model (visual) afunda: o objeto do navio fica parado, então a câmera,
+        /// que segue o navio, não afunda junto. A água "corta" o sprite conforme ele desce.
+        /// </summary>
+        private System.Collections.IEnumerator SinkRoutine()
+        {
+            float elapsed = 0f;
+            while (elapsed < sinkDuration)
+            {
+                float dt = Time.deltaTime; // tempo do jogo: o hit-stop do impacto final também segura o naufrágio
+                elapsed += dt;
+                model.localPosition += Vector3.down * (sinkSpeed * dt);
+                model.Rotate(0f, 0f, sinkRollSpeed * dt, Space.Self);
+                yield return null;
+            }
         }
 
         private void SetVisible(bool visible)

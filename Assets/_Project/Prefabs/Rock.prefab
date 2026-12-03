@@ -1,5 +1,56 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1561689434426621685
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5040728760131859706}
+  - component: {fileID: 4682459632555783110}
+  m_Layer: 0
+  m_Name: Sprite
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5040728760131859706
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1561689434426621685}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.33675572, y: -0.3193033, z: 0.122569054, w: 0.8772787}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6926219975544350296}
+  m_Father: {fileID: 7254756982818546965}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4682459632555783110
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1561689434426621685}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40c6412738b077640b2bd6d23805973f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.SpriteBillboard
+  follow: {fileID: 0}
+  quad: {fileID: 6926219975544350296}
+  spriteSize: {x: 2.0625, y: 1.8958334}
+  pivot: {x: 0.5, y: 0.15}
+  alignToLane: 0
+  artKeelAngle: 26.57
 --- !u!1 &1814546176166055791
 GameObject:
   m_ObjectHideFlags: 0
@@ -29,10 +80,10 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 4043821674519921075}
+  - {fileID: 5040728760131859706}
   m_Father: {fileID: 972397954131543942}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &6368142778111288896
+--- !u!1 &5090386312054125995
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -40,60 +91,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 4043821674519921075}
-  - component: {fileID: 1580817272970657015}
-  m_Layer: 0
-  m_Name: Sprite
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &4043821674519921075
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6368142778111288896}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.33675572, y: -0.3193033, z: 0.122569054, w: 0.8772787}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 8508711835737968228}
-  m_Father: {fileID: 7254756982818546965}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1580817272970657015
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6368142778111288896}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 40c6412738b077640b2bd6d23805973f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.SpriteBillboard
-  follow: {fileID: 0}
-  quad: {fileID: 8508711835737968228}
-  spriteSize: {x: 2.0625, y: 1.8958334}
-  pivot: {x: 0.5, y: 0.15}
-  alignToLane: 0
-  artKeelAngle: 26.57
---- !u!1 &7401215466493323196
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 8508711835737968228}
-  - component: {fileID: 3783903744708291203}
-  - component: {fileID: 4175467466604213565}
+  - component: {fileID: 6926219975544350296}
+  - component: {fileID: 2140689008125410623}
+  - component: {fileID: 607672098170781246}
   m_Layer: 0
   m_Name: Quad
   m_TagString: Untagged
@@ -101,36 +101,36 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &8508711835737968228
+--- !u!4 &6926219975544350296
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7401215466493323196}
+  m_GameObject: {fileID: 5090386312054125995}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0.6635417, z: 0}
   m_LocalScale: {x: 2.0625, y: 1.8958334, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 4043821674519921075}
+  m_Father: {fileID: 5040728760131859706}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &3783903744708291203
+--- !u!33 &2140689008125410623
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7401215466493323196}
+  m_GameObject: {fileID: 5090386312054125995}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &4175467466604213565
+--- !u!23 &607672098170781246
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7401215466493323196}
+  m_GameObject: {fileID: 5090386312054125995}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 0

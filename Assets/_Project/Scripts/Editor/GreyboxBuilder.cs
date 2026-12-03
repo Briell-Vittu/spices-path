@@ -72,13 +72,16 @@ namespace VascoRunner.EditorTools
         // Boss (fase 2). Enquanto a equipe de arte não entrega Art/World/Boss_Galleon.png,
         // o boss usa a arte do pirata, maior e mais escura.
         private const string BossArtFile = "Boss_Galleon.png";
-        private static readonly Vector2 BossPivot = new Vector2(0.55f, 0.22f); // revisar quando a arte chegar
+        // Medido na arte (155x154): quilha de x=36 a x=132 na linha 2:1, centro do casco ~40 px acima da base.
+        private static readonly Vector2 BossPivot = new Vector2(0.54f, 0.26f);
         private const float BossPlaceholderScale = 1.9f;
         private static readonly Color BossPlaceholderColor = new Color(0.62f, 0.5f, 0.55f);
         private const float BossHoldDistance = 12f; // quão à frente do Vasco ele luta (era 14: saía da tela)
         // Altura máxima do boss no mundo: se a arte final vier grande, ela é reduzida até caber
         // na tela (com a câmera afastada da luta). O provisório tem ~2.7.
-        private const float BossMaxHeight = 3f;
+        // 3.3 deixa a arte de 154 px na mesma escala dos outros sprites (48 px por unidade = 3.2 de altura):
+        // pixels do mesmo tamanho do Vasco e do pirata, e ainda cabe na tela com a câmera da luta.
+        private const float BossMaxHeight = 3.3f;
 
         // Clima do pôr do sol (fase 2). Ajustes finos: no arquivo Data/Level_2 (seção Clima).
         private static readonly Color SunsetSky = new Color(0.95f, 0.56f, 0.42f);
@@ -205,6 +208,14 @@ namespace VascoRunner.EditorTools
             SetReference(shooter, "projectilePrefab", CreateCannonballPrefab(cannonballMat));
             SetReference(shooter, "muzzle", muzzle);
 
+            // Sons do Vasco: canhão a cada tiro; madeira quebrando ao levar dano; explosão ao afundar.
+            SoundEffect shotSound = AddSound(vasco.transform, "Sfx_Cannon", CannonSfx, 0.5f, new Vector2(0.95f, 1.08f), false, out _);
+            if (shotSound != null) UnityEventTools.AddPersistentListener(shooter.onShoot, shotSound.Play);
+            SoundEffect hurtSound = AddSound(vasco.transform, "Sfx_Damage", WoodBreakSfx, 0.9f, new Vector2(0.95f, 1.05f), false, out _);
+            if (hurtSound != null) UnityEventTools.AddPersistentListener(health.onDamaged, hurtSound.Play);
+            SoundEffect deathSound = AddSound(vasco.transform, "Sfx_Explosion", ExplosionSfx, 1f, new Vector2(0.85f, 0.9f), false, out _);
+            if (deathSound != null) UnityEventTools.AddPersistentListener(health.onDeath, deathSound.Play);
+
             SetReference(environment.gameObject.AddComponent<FollowZ>(), "target", vasco.transform);
 
             // --- Pedregulhos: prefab + spawner ---
@@ -220,6 +231,7 @@ namespace VascoRunner.EditorTools
             EnemyShip enemyPrefab = CreateEnemyPrefab(enemyMat, warningMat);
             EnsureEnemyHitFeedback(enemyPrefab, flashWhiteMat);
             EnsurePrefabSprite(enemyPrefab, EnemyArtFile, EnemyPivot, alignToLane: true);
+            EnsureEnemySounds(enemyPrefab);
             SetReference(enemySpawner, "enemyPrefab", enemyPrefab);
             SetReference(enemySpawner, "obstacles", spawner);
 
@@ -234,6 +246,7 @@ namespace VascoRunner.EditorTools
             else
                 EnsurePrefabSprite(bossPrefab, EnemyArtFile, EnemyPivot, alignToLane: true,
                     WorldPixelsPerUnit / BossPlaceholderScale, "M_Sprite_Boss_Placeholder", BossPlaceholderColor);
+            EnsureBossSounds(bossPrefab);
             LevelDefinition[] levels = EnsureLevelDefinitions(); // [0] fase 1, [1] fase 2
 
             // --- Câmera ---
@@ -301,6 +314,10 @@ namespace VascoRunner.EditorTools
             healthSo.ApplyModifiedPropertiesWithoutUndo();
 
             CreateEventSystem(); // necessário para clicar/navegar nos botões (pausa e tela final)
+
+            // Trilha da fase + som do mar baixinho por baixo (os dois em loop, com fade-in).
+            CreateMusic("GameMusic", GameMusicFile, 0.45f);
+            CreateMusic("OceanAmbience", OceanAmbienceFile, 0.25f);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             UpdateBuildSettings(); // necessário para o "jogar de novo" e o "menu principal" (LoadScene)
@@ -816,7 +833,7 @@ namespace VascoRunner.EditorTools
         }
 
         // Menu de pausa (Esc / P / Start). Os botões chamam funções do LevelManager.
-        // Botões com arte do grupo quando existe; "Reiniciar" ainda não tem arte (usa o provisório).
+        // Botões com a arte do grupo (sem arte, cada um cai no botão provisório com texto).
         private static void BuildPauseMenu(Transform canvas, LevelManager level, Sprite squareSprite)
         {
             const int scale = 4;
@@ -829,7 +846,7 @@ namespace VascoRunner.EditorTools
 
             Transform p = pausePanel.transform;
             Button resume = CreateArtButton("Continuar", p, "Buttons/Btn_Continuar.png", "Continuar", new Vector2(0f, 130f), squareSprite, scale);
-            Button restart = CreateArtButton("Reiniciar", p, null, "Reiniciar", new Vector2(0f, -5f), squareSprite, scale);
+            Button restart = CreateArtButton("Reiniciar", p, "Buttons/Btn_Reiniciar.png", "Reiniciar", new Vector2(0f, -5f), squareSprite, scale);
             Button menu = CreateArtButton("MenuPrincipal", p, "Buttons/Btn_Menu.png", "Menu", new Vector2(0f, -140f), squareSprite, scale);
             Button quit = CreateArtButton("Sair", p, "Buttons/Btn_Sair.png", "Sair", new Vector2(0f, -275f), squareSprite, scale);
             UnityEventTools.AddPersistentListener(resume.onClick, level.Resume);
@@ -846,7 +863,7 @@ namespace VascoRunner.EditorTools
 
         // Tela final: fica por último para desenhar por cima de todo o HUD.
         //   Vitória: "CHEGOU!" + frase da fase + AVANÇAR (próxima fase; na última, volta ao menu).
-        //   Derrota: "NAUFRÁGIO" + Tentar de novo (sem arte ainda) + MENU.
+        //   Derrota: "NAUFRÁGIO" + Tentar de novo (arte do Reiniciar) + MENU.
         private static void BuildEndScreen(Transform canvas, LevelManager level, Sprite squareSprite)
         {
             const int buttonScale = 5;
@@ -865,8 +882,9 @@ namespace VascoRunner.EditorTools
 
             Transform lose = CreateLayer("Lose", panel.transform);
             CreateTitle(lose, "Titles/Title_Lose.png", "NAUFRÁGIO", new Color(0.95f, 0.3f, 0.25f), new Vector2(0f, 170f));
-            Button retry = CreateArtButton("TentarDeNovo", lose, null, "Tentar de novo", new Vector2(0f, -20f), squareSprite, buttonScale);
-            Button loseMenu = CreateArtButton("MenuPrincipal", lose, "Buttons/Btn_Menu.png", "Menu", new Vector2(0f, -175f), squareSprite, buttonScale);
+            // "Tentar de novo" reinicia a fase: usa a mesma arte do botão Reiniciar (72x35, um pouco mais alta).
+            Button retry = CreateArtButton("TentarDeNovo", lose, "Buttons/Btn_Reiniciar.png", "Tentar de novo", new Vector2(0f, -20f), squareSprite, buttonScale);
+            Button loseMenu = CreateArtButton("MenuPrincipal", lose, "Buttons/Btn_Menu.png", "Menu", new Vector2(0f, -195f), squareSprite, buttonScale);
             UnityEventTools.AddPersistentListener(retry.onClick, level.Restart);
             UnityEventTools.AddPersistentListener(loseMenu.onClick, level.GoToMainMenu);
 
@@ -953,23 +971,32 @@ namespace VascoRunner.EditorTools
 
         // ------------------------------------------------------------------ Música
 
+        // Sons do grupo (Caleb) em Assets/_Project/Audio. Arquivo faltando = a cena fica sem aquele som.
         private const string MenuMusicFile = "Music/Music_Menu.mp3";
+        private const string GameMusicFile = "Music/Music_Gameplay.mp3";
+        private const string OceanAmbienceFile = "Music/Ambience_Ocean.mp3";
+        private const string CannonSfx = "SFX/Sfx_Cannon.mp3";
+        private const string WoodBreakSfx = "SFX/Sfx_WoodBreak.mp3";   // "madeira quebrando (quando leva dano)"
+        private const string ExplosionSfx = "SFX/Sfx_Explosion.mp3";
 
-        /// <summary>
-        /// Objeto com AudioSource + MusicPlayer tocando a trilha em loop.
-        /// Se o arquivo ainda não existir, não cria nada (a cena fica sem música).
-        /// </summary>
-        private static void CreateMusic(string name, string fileInAudioFolder)
+        private static AudioClip LoadAudio(string fileInAudioFolder)
         {
             string path = AudioImporterRules.AudioFolder + fileInAudioFolder;
             if (AssetImporter.GetAtPath(path) is AudioImporter)
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate); // aplica as regras de áudio
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-            if (clip == null)
-            {
-                Debug.LogWarning($"[Vasco] Música não encontrada em {path}. A cena ficou sem trilha.");
-                return;
-            }
+            if (clip == null) Debug.LogWarning($"[Vasco] Áudio não encontrado em {path}.");
+            return clip;
+        }
+
+        /// <summary>
+        /// Objeto com AudioSource + MusicPlayer tocando a trilha em loop (com fade-in).
+        /// Se o arquivo ainda não existir, não cria nada (a cena fica sem música).
+        /// </summary>
+        private static void CreateMusic(string name, string fileInAudioFolder, float volume = 0.6f)
+        {
+            AudioClip clip = LoadAudio(fileInAudioFolder);
+            if (clip == null) return;
 
             var go = new GameObject(name, typeof(AudioSource), typeof(MusicPlayer));
             var source = go.GetComponent<AudioSource>();
@@ -977,6 +1004,93 @@ namespace VascoRunner.EditorTools
             source.loop = true;
             source.playOnAwake = false; // quem dá o Play (com fade-in) é o MusicPlayer
             source.spatialBlend = 0f;   // 2D: mesmo volume em qualquer lugar da cena
+
+            var so = new SerializedObject(go.GetComponent<MusicPlayer>());
+            so.FindProperty("volume").floatValue = volume;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Cria (ou atualiza) um filho "name" com AudioSource + SoundEffect tocando o arquivo.
+        /// isNew = false quando ele já existia (aí a ligação com o evento também já existe).
+        /// Retorna null se o arquivo de som não existir.
+        /// </summary>
+        private static SoundEffect AddSound(Transform parent, string name, string fileInAudioFolder,
+            float volume, Vector2 pitch, bool detached, out bool isNew)
+        {
+            isNew = false;
+            AudioClip clip = LoadAudio(fileInAudioFolder);
+            if (clip == null) return null;
+
+            Transform existing = parent.Find(name);
+            GameObject go;
+            if (existing != null)
+            {
+                go = existing.gameObject;
+            }
+            else
+            {
+                go = new GameObject(name, typeof(AudioSource), typeof(SoundEffect));
+                go.transform.SetParent(parent, false);
+                isNew = true;
+            }
+
+            var source = go.GetComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+
+            var sfx = go.GetComponent<SoundEffect>();
+            var so = new SerializedObject(sfx);
+            so.FindProperty("clip").objectReferenceValue = clip;
+            so.FindProperty("volume").floatValue = volume;
+            so.FindProperty("pitchRange").vector2Value = pitch;
+            so.FindProperty("playDetached").boolValue = detached;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return sfx;
+        }
+
+        // Pirata: canhão na bordada, madeira quebrando ao levar tiro, explosão ao afundar.
+        private static void EnsureEnemySounds(EnemyShip prefab)
+        {
+            string path = AssetDatabase.GetAssetPath(prefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var enemy = root.GetComponent<EnemyShip>();
+                SoundEffect s = AddSound(root.transform, "Sfx_Cannon", CannonSfx, 0.7f, new Vector2(0.85f, 0.95f), false, out bool n1);
+                if (s != null && n1) UnityEventTools.AddPersistentListener(enemy.onBroadside, s.Play);
+                s = AddSound(root.transform, "Sfx_Hit", WoodBreakSfx, 0.5f, new Vector2(1.05f, 1.2f), false, out bool n2);
+                if (s != null && n2) UnityEventTools.AddPersistentListener(enemy.onHit, s.Play);
+                s = AddSound(root.transform, "Sfx_Explosion", ExplosionSfx, 0.8f, new Vector2(0.95f, 1.05f), true, out bool n3);
+                if (s != null && n3) UnityEventTools.AddPersistentListener(enemy.onSunk, s.Play);
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        // Boss: canhão mais grave, madeira ao levar tiro, explosão maior ao afundar.
+        private static void EnsureBossSounds(BossShip prefab)
+        {
+            string path = AssetDatabase.GetAssetPath(prefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var boss = root.GetComponent<BossShip>();
+                SoundEffect s = AddSound(root.transform, "Sfx_Cannon", CannonSfx, 0.9f, new Vector2(0.7f, 0.78f), false, out bool n1);
+                if (s != null && n1) UnityEventTools.AddPersistentListener(boss.onFire, s.Play);
+                s = AddSound(root.transform, "Sfx_Hit", WoodBreakSfx, 0.6f, new Vector2(0.85f, 1f), false, out bool n2);
+                if (s != null && n2) UnityEventTools.AddPersistentListener(boss.onHit, s.Play);
+                s = AddSound(root.transform, "Sfx_Explosion", ExplosionSfx, 1f, new Vector2(0.7f, 0.8f), true, out bool n3);
+                if (s != null && n3) UnityEventTools.AddPersistentListener(boss.onSunk, s.Play);
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         // ------------------------------------------------------------------ Peças de UI

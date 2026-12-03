@@ -1,3 +1,5 @@
+using System.IO;
+using System.IO.Compression;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -8,7 +10,8 @@ namespace VascoRunner.EditorTools
     /// <summary>
     /// Build em um clique: menu Vasco > Build.
     /// Gera o jogo na pasta "Builds" (fora de Assets) e já abre para testar.
-    ///   - Windows: cria Builds/Windows/SpicesPath.exe e executa.
+    ///   - Windows: cria uma pasta LIMPA em Builds/Entrega/SpicesPath, executa o jogo e gera o zip
+    ///              da entrega já com o nome exigido pela Week Jam (ver Delivery abaixo).
     ///   - WebGL:   cria Builds/WebGL (pronto para subir no itch.io) e abre no navegador
     ///              através de um servidor local da própria Unity.
     /// </summary>
@@ -17,13 +20,64 @@ namespace VascoRunner.EditorTools
         /// <summary>Nome oficial do jogo: título da janela, aba do navegador e título do menu.</summary>
         public const string GameTitle = "Spices Path";
 
+        // Regra de nomenclatura da Week Jam IPCA: grupo#N_nome1_nome2_..._<produto>.
+        // Nomes sem espaços e sem acentos (mais seguros em zip, Drive e e-mail).
+        // Faltou alguém do grupo? Acrescente aqui: o nome do zip muda sozinho.
+        private const string GroupTag = "grupo#7";
+        private static readonly string[] Members = { "VictorFerreira", "Andrey", "JoaoVitor", "CalebBraganca" };
+
+        /// <summary>Ex.: Delivery("prototipo") = grupo#7_VictorFerreira_Andrey_JoaoVitor_CalebBraganca_prototipo</summary>
+        public static string Delivery(string product) => $"{GroupTag}_{string.Join("_", Members)}_{product}";
+
         private const string MenuScene = "Assets/_Project/Scenes/MainMenu.unity";
         private const string GameScene = "Assets/_Project/Scenes/Greybox_Lanes.unity";
 
-        [MenuItem("Vasco/Build/Windows (gerar e jogar)")]
+        private const string DeliveryFolder = "Builds/Entrega";
+        private const string WindowsFolder = DeliveryFolder + "/SpicesPath";
+
+        // Pasta que a Unity gera junto da build com arquivos de depuração. NÃO vai para a entrega.
+        private const string DoNotShipMarker = "_BackUpThisFolder_ButDontShipItWithYourGame";
+
+        [MenuItem("Vasco/Build/Windows (gerar, jogar e criar o zip da entrega)")]
         private static void BuildWindows()
         {
-            Build(BuildTarget.StandaloneWindows64, "Builds/Windows/SpicesPath.exe");
+            // Pasta limpa a cada build: nada de arquivos velhos de builds anteriores no zip.
+            FileUtil.DeleteFileOrDirectory(WindowsFolder);
+
+            if (Build(BuildTarget.StandaloneWindows64, WindowsFolder + "/SpicesPath.exe"))
+                CreateDeliveryZip(WindowsFolder, Delivery("prototipo"));
+        }
+
+        [MenuItem("Vasco/Build/Abrir pasta da entrega")]
+        private static void OpenDeliveryFolder()
+        {
+            Directory.CreateDirectory(DeliveryFolder);
+            EditorUtility.RevealInFinder(DeliveryFolder);
+        }
+
+        /// <summary>
+        /// Compacta a build em Builds/Entrega/&lt;nome&gt;.zip. Dentro do zip fica uma pasta "Spices Path"
+        /// com o .exe, sem a pasta de depuração da Unity.
+        /// </summary>
+        private static void CreateDeliveryZip(string buildFolder, string zipName)
+        {
+            string zipPath = Path.Combine(DeliveryFolder, zipName + ".zip");
+            if (File.Exists(zipPath)) File.Delete(zipPath);
+
+            string root = Path.GetFullPath(buildFolder);
+            using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
+                {
+                    string relative = file.Substring(root.Length + 1).Replace('\\', '/');
+                    if (relative.Contains(DoNotShipMarker)) continue;
+                    zip.CreateEntryFromFile(file, $"{GameTitle}/{relative}", System.IO.Compression.CompressionLevel.Optimal);
+                }
+            }
+
+            float sizeMb = new FileInfo(zipPath).Length / (1024f * 1024f);
+            Debug.Log($"[Vasco] Zip da entrega pronto: {zipPath} ({sizeMb:0.0} MB). Menu Vasco > Build > Abrir pasta da entrega.");
+            EditorUtility.RevealInFinder(zipPath);
         }
 
         [MenuItem("Vasco/Build/WebGL - itch.io (gerar e abrir no navegador)")]
@@ -37,10 +91,11 @@ namespace VascoRunner.EditorTools
             Build(BuildTarget.WebGL, "Builds/WebGL");
         }
 
-        private static void Build(BuildTarget target, string outputPath)
+        /// <summary>Gera a build. Retorna true se deu certo.</summary>
+        private static bool Build(BuildTarget target, string outputPath)
         {
             // A build usa a cena salva no disco: pergunta se quer salvar mudanças pendentes.
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
 
             // Nome que aparece na janela do Windows e na aba do navegador (antes era "My project").
             PlayerSettings.productName = GameTitle;
@@ -66,12 +121,12 @@ namespace VascoRunner.EditorTools
             {
                 float sizeMb = summary.totalSize / (1024f * 1024f);
                 Debug.Log($"[Vasco] Build OK: {outputPath} ({sizeMb:0.0} MB, {summary.totalTime.TotalSeconds:0}s).");
+                return true;
             }
-            else
-            {
-                Debug.LogError($"[Vasco] Build FALHOU ({summary.result}): {summary.totalErrors} erro(s). " +
-                               "Veja as mensagens vermelhas acima no Console.");
-            }
+
+            Debug.LogError($"[Vasco] Build FALHOU ({summary.result}): {summary.totalErrors} erro(s). " +
+                           "Veja as mensagens vermelhas acima no Console.");
+            return false;
         }
     }
 }

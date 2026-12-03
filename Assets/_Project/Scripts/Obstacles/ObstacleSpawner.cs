@@ -133,6 +133,20 @@ namespace VascoRunner
             }
         }
 
+        /// <summary>
+        /// Z da pedra mais distante nesta pista (visível ou não). Sem pedras = menos infinito.
+        /// O boss usa para não atravessar pedras: ele se mantém sempre à frente delas.
+        /// </summary>
+        public float FarthestRockZ(int lane)
+        {
+            float farthest = float.NegativeInfinity;
+            foreach (Obstacle rock in active)
+            {
+                if (rock.Lane == lane) farthest = Mathf.Max(farthest, rock.transform.position.z);
+            }
+            return farthest;
+        }
+
         /// <summary>Remove TODAS as pedras fora da tela, em todas as pistas (início da luta com o boss).</summary>
         public void ClearAllHiddenRocks()
         {

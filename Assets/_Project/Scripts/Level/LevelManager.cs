@@ -56,6 +56,8 @@ namespace VascoRunner
         [SerializeField] private float bossSpawnAhead = 42f;
         [Tooltip("Segundos extras antes da tela de vitória, para ver o boss afundar.")]
         [SerializeField, Min(0f)] private float bossSinkDelay = 1.5f;
+        [Tooltip("Segundos extras antes da tela de derrota, para ver o Vasco afundar.")]
+        [SerializeField, Min(0f)] private float playerSinkDelay = 1.5f;
         [Tooltip("Câmera que se afasta na luta com o boss (para ele caber inteiro na tela).")]
         [SerializeField] private CameraFollow cameraFollow;
         [Tooltip("Quanto a câmera se afasta na luta com o boss.")]
@@ -150,7 +152,28 @@ namespace VascoRunner
             startZ = ship.transform.position.z;
             levelLength = Mathf.Max(1f, ship.ForwardSpeed * levelDuration);
             ApplyAtmosphere();
+
+#if UNITY_EDITOR
+            // Teste: veio do menu "Vasco > Teste > Ir direto para o boss".
+            if (GameSession.DebugStartAtBoss && Level != null && Level.hasBoss && bossPrefab != null)
+            {
+                GameSession.DebugStartAtBoss = false; // vale uma vez: "Tentar de novo" volta ao normal
+                StartCoroutine(StartBossAfter(0.5f));
+            }
+#endif
         }
+
+#if UNITY_EDITOR
+        private IEnumerator StartBossAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds); // deixa a cena "assentar" antes do boss chegar
+            if (state == State.Playing)
+            {
+                Debug.Log("[Vasco] Teste: boss chamado direto.");
+                StartBossFight();
+            }
+        }
+#endif
 
         private void Update()
         {
@@ -158,6 +181,18 @@ namespace VascoRunner
             {
                 if (pause.WasPressedThisFrame()) TogglePause();
                 if (IsPaused || state != State.Playing) return;
+
+#if UNITY_EDITOR
+                // Atalho de teste (só no editor, não existe na build): F3 chama o boss na hora,
+                // sem navegar até a bandeira. Do menu: F2 (vai para a fase 2) e depois F3.
+                var keyboard = Keyboard.current;
+                if (keyboard != null && keyboard.f3Key.wasPressedThisFrame && Level != null && Level.hasBoss && bossPrefab != null)
+                {
+                    Debug.Log("[Vasco] F3: boss chamado pelo atalho de teste.");
+                    StartBossFight();
+                    return;
+                }
+#endif
 
                 Progress = Mathf.Clamp01((ship.transform.position.z - startZ) / levelLength);
                 if (Progress >= 1f)
@@ -208,15 +243,31 @@ namespace VascoRunner
             }
             if (enemies != null) enemies.AutoSpawn = false;
 
-            int lane = Random.Range(0, ship.LaneCount);
+            int lane = ClearestLane();
             Vector3 position = new Vector3(ship.GetLaneX(lane), 0f, ship.transform.position.z + bossSpawnAhead);
             Boss = Instantiate(bossPrefab, position, Quaternion.identity);
-            Boss.Init(ship, enemies, lane, bossSpawnAhead);
+            Boss.Init(ship, enemies, obstacles, lane, bossSpawnAhead);
             Boss.onSunk.AddListener(OnBossSunk);
 
             // A câmera se afasta enquanto o boss chega: ele e o Vasco cabem inteiros na tela.
             if (cameraFollow != null) cameraFollow.SetExtraFraming(bossCameraExtraDistance, bossCameraExtraLookAhead);
             onBossStarted?.Invoke();
+        }
+
+        // Pista onde a última pedra está mais perto do Vasco: o boss chega mais rápido
+        // (ele espera à frente das pedras da própria pista). Empate = sorteio.
+        private int ClearestLane()
+        {
+            int best = Random.Range(0, ship.LaneCount);
+            if (obstacles == null) return best;
+
+            float bestZ = obstacles.FarthestRockZ(best);
+            for (int lane = 0; lane < ship.LaneCount; lane++)
+            {
+                float z = obstacles.FarthestRockZ(lane);
+                if (z < bestZ) { best = lane; bestZ = z; }
+            }
+            return best;
         }
 
         private void OnBossSunk()
@@ -309,7 +360,9 @@ namespace VascoRunner
 
         private void OnPlayerDied()
         {
-            if (IsPlaying) EndLevel(won: false);
+            // Espera um pouco mais antes da tela de derrota: o Vasco está afundando
+            // (a tela final congela o tempo, e o naufrágio pararia no meio).
+            if (IsPlaying) EndLevel(won: false, extraDelay: playerSinkDelay);
         }
 
         private void EndLevel(bool won, float extraDelay = 0f)

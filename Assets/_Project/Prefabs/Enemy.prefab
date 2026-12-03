@@ -340,7 +340,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fec3b4f047a58fc4bbb705f574186f6f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.HitFeedback
-  model: {fileID: 6305258078897047312}
+  model: {fileID: 3909059556296730469}
   flashMaterial: {fileID: 2100000, guid: 2540ea9559f099640839c262a532d809, type: 2}
   flashDuration: 0.08
   squashScale: {x: 1.35, y: 0.7, z: 1.35}
@@ -439,7 +439,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &2214067149036231703
+--- !u!1 &1448758967031716339
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -447,9 +447,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2387735748160436566}
-  - component: {fileID: 5719812976879938631}
-  - component: {fileID: 5369821544465702961}
+  - component: {fileID: 5173429613254901825}
+  - component: {fileID: 894071300896094371}
+  - component: {fileID: 8047701563448893906}
   m_Layer: 0
   m_Name: Quad
   m_TagString: Untagged
@@ -457,36 +457,36 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &2387735748160436566
+--- !u!4 &5173429613254901825
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2214067149036231703}
+  m_GameObject: {fileID: 1448758967031716339}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -0.2, y: 0.388125, z: 0}
   m_LocalScale: {x: 1.6666666, y: 1.4375, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 6305258078897047312}
+  m_Father: {fileID: 3909059556296730469}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &5719812976879938631
+--- !u!33 &894071300896094371
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2214067149036231703}
+  m_GameObject: {fileID: 1448758967031716339}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &5369821544465702961
+--- !u!23 &8047701563448893906
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2214067149036231703}
+  m_GameObject: {fileID: 1448758967031716339}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 0
@@ -765,57 +765,6 @@ MonoBehaviour:
   volume: 0.7
   pitchRange: {x: 0.85, y: 0.95}
   playDetached: 0
---- !u!1 &4799146541938786795
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 6305258078897047312}
-  - component: {fileID: 7220500961244875562}
-  m_Layer: 0
-  m_Name: Sprite
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &6305258078897047312
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4799146541938786795}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0.12256907, y: -0.8772786, z: 0.33675572, w: -0.3193033}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 2387735748160436566}
-  m_Father: {fileID: 770964952807608072}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &7220500961244875562
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4799146541938786795}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 40c6412738b077640b2bd6d23805973f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.SpriteBillboard
-  follow: {fileID: 0}
-  quad: {fileID: 2387735748160436566}
-  spriteSize: {x: 1.6666666, y: 1.4375}
-  pivot: {x: 0.62, y: 0.23}
-  alignToLane: 1
-  artKeelAngle: 26.57
 --- !u!1 &4903728140096708051
 GameObject:
   m_ObjectHideFlags: 0
@@ -962,6 +911,57 @@ MonoBehaviour:
   volume: 0.5
   pitchRange: {x: 1.05, y: 1.2}
   playDetached: 0
+--- !u!1 &4960089381118502914
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3909059556296730469}
+  - component: {fileID: 8678022949016134035}
+  m_Layer: 0
+  m_Name: Sprite
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3909059556296730469
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4960089381118502914}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.12256907, y: -0.8772786, z: 0.33675572, w: -0.3193033}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 5173429613254901825}
+  m_Father: {fileID: 770964952807608072}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8678022949016134035
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4960089381118502914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40c6412738b077640b2bd6d23805973f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VascoRunner.SpriteBillboard
+  follow: {fileID: 0}
+  quad: {fileID: 5173429613254901825}
+  spriteSize: {x: 1.6666666, y: 1.4375}
+  pivot: {x: 0.62, y: 0.23}
+  alignToLane: 1
+  artKeelAngle: 26.57
 --- !u!1 &7342591367109267258
 GameObject:
   m_ObjectHideFlags: 0
@@ -991,6 +991,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6305258078897047312}
+  - {fileID: 3909059556296730469}
   m_Father: {fileID: 435634457967871335}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

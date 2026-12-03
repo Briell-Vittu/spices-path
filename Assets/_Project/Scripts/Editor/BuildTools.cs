@@ -24,9 +24,16 @@ namespace VascoRunner.EditorTools
         // Nomes sem espaços e sem acentos (mais seguros em zip, Drive e e-mail).
         // Faltou alguém do grupo? Acrescente aqui: o nome do zip muda sozinho.
         private const string GroupTag = "grupo#7";
-        private static readonly string[] Members = { "VictorFerreira", "Andrey", "JoaoVitor", "CalebBraganca" };
+        // Todos os alunos do grupo (DJD e MDM), primeiro e último nome. Duas "Lara": o sobrenome diferencia.
+        private static readonly string[] Members =
+        {
+            // DJD
+            "VictorFerreira", "AndreyMartins", "CalebBraganca", "JoaoFarias",
+            // MDM
+            "RomanBezuglyy", "LaraOliveira", "LuanaMourao", "LaraFerreira"
+        };
 
-        /// <summary>Ex.: Delivery("prototipo") = grupo#7_VictorFerreira_Andrey_JoaoVitor_CalebBraganca_prototipo</summary>
+        /// <summary>Ex.: Delivery("prototipo") = grupo#7_VictorFerreira_AndreyMartins_..._LaraFerreira_prototipo</summary>
         public static string Delivery(string product) => $"{GroupTag}_{string.Join("_", Members)}_{product}";
 
         private const string MenuScene = "Assets/_Project/Scenes/MainMenu.unity";

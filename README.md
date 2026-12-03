@@ -110,12 +110,13 @@ Assets/_Project/
 ## 👥 Equipe
 
 <!-- TODO: acrescentar links (LinkedIn / itch / ArtStation) de cada um -->
-Grupo 7 da Week Jam IPCA (TeSP em Design de Jogos Digitais).
+Grupo 7 da Week Jam IPCA, com alunos de DJD e MDM.
 
-| Função | Quem |
-|---|---|
-| Programação e mecânicas | Victor Ferreira ([@Briell-Vittu](https://github.com/Briell-Vittu)) |
-| Arte | Andrey · João Vitor |
-| Som | Caleb Bragança |
+| Função | Quem | Curso |
+|---|---|---|
+| Programação e mecânicas | Victor Gabriel Ferreira ([@Briell-Vittu](https://github.com/Briell-Vittu)) | DJD |
+| Arte | Andrey L. Martins · João Victor Farias | DJD |
+| Som | Caleb Bragança | DJD |
+| Equipe de MDM | Roman Bezuglyy · Lara Oliveira · Luana Mourão · Lara Ferreira | MDM |
 
 Feito na Week Jam IPCA 2026, de 27/11 a 04/12/2026, com o tema *Lendas ou eventos históricos da cultura portuguesa*.

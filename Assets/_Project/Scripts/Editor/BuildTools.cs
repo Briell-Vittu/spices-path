@@ -24,16 +24,19 @@ namespace VascoRunner.EditorTools
         // Nomes sem espaços e sem acentos (mais seguros em zip, Drive e e-mail).
         // Faltou alguém do grupo? Acrescente aqui: o nome do zip muda sozinho.
         private const string GroupTag = "grupo#7";
-        // Todos os alunos do grupo (DJD e MDM), primeiro e último nome. Duas "Lara": o sobrenome diferencia.
+        // Todos os alunos do grupo (DJD e MDM): primeiro nome + inicial do sobrenome (as duas Laras ficam LaraO e LaraF).
+        // POR QUE CURTO: o Windows limita o caminho de um arquivo a 260 caracteres. Ao descompactar, o Explorer cria
+        // uma pasta com o nome do zip, e o arquivo mais fundo da build já tem 93 caracteres. Com os nomes completos
+        // (127 caracteres) a extração falhava com "Caminho muito longo".
         private static readonly string[] Members =
         {
             // DJD
-            "VictorFerreira", "AndreyMartins", "CalebBraganca", "JoaoFarias",
+            "VictorF", "AndreyM", "CalebB", "JoaoF",
             // MDM
-            "RomanBezuglyy", "LaraOliveira", "LuanaMourao", "LaraFerreira"
+            "RomanB", "LaraO", "LuanaM", "LaraF"
         };
 
-        /// <summary>Ex.: Delivery("prototipo") = grupo#7_VictorFerreira_AndreyMartins_..._LaraFerreira_prototipo</summary>
+        /// <summary>Ex.: Delivery("prototipo") = grupo#7_VictorF_AndreyM_CalebB_JoaoF_RomanB_LaraO_LuanaM_LaraF_prototipo</summary>
         public static string Delivery(string product) => $"{GroupTag}_{string.Join("_", Members)}_{product}";
 
         private const string MenuScene = "Assets/_Project/Scenes/MainMenu.unity";
@@ -63,13 +66,15 @@ namespace VascoRunner.EditorTools
         }
 
         /// <summary>
-        /// Compacta a build em Builds/Entrega/&lt;nome&gt;.zip. Dentro do zip fica uma pasta "Spices Path"
+        /// Compacta a build em Builds/Entrega/&lt;nome&gt;.zip. Dentro do zip fica uma pasta "SpicesPath"
         /// com o .exe, sem a pasta de depuração da Unity.
         /// </summary>
         private static void CreateDeliveryZip(string buildFolder, string zipName)
         {
+            // Zips de protótipo antigos (nomes anteriores) saem da pasta: fica só o da entrega atual.
+            foreach (string old in Directory.GetFiles(DeliveryFolder, "*_prototipo.zip")) File.Delete(old);
+
             string zipPath = Path.Combine(DeliveryFolder, zipName + ".zip");
-            if (File.Exists(zipPath)) File.Delete(zipPath);
 
             string root = Path.GetFullPath(buildFolder);
             using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
@@ -78,7 +83,8 @@ namespace VascoRunner.EditorTools
                 {
                     string relative = file.Substring(root.Length + 1).Replace('\\', '/');
                     if (relative.Contains(DoNotShipMarker)) continue;
-                    zip.CreateEntryFromFile(file, $"{GameTitle}/{relative}", System.IO.Compression.CompressionLevel.Optimal);
+                    // Pasta interna sem espaço e curta ("SpicesPath"): cada caractere conta no limite de 260 do Windows.
+                    zip.CreateEntryFromFile(file, $"SpicesPath/{relative}", System.IO.Compression.CompressionLevel.Optimal);
                 }
             }
 
